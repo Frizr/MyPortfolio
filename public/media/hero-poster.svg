@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 900" role="img" aria-label="Abstract Japanese editorial cityscape">
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#161715"/>
+      <stop offset=".58" stop-color="#282a27"/>
+      <stop offset="1" stop-color="#0d0e0c"/>
+    </linearGradient>
+    <radialGradient id="sun" cx="50%" cy="50%" r="50%">
+      <stop offset="0" stop-color="#f15b47"/>
+      <stop offset=".72" stop-color="#d63b2f"/>
+      <stop offset="1" stop-color="#9d1f1d"/>
+    </radialGradient>
+    <pattern id="dots" width="10" height="10" patternUnits="userSpaceOnUse">
+      <circle cx="2" cy="2" r="1.35" fill="#f1ead7" opacity=".24"/>
+    </pattern>
+    <filter id="grain">
+      <feTurbulence baseFrequency=".82" numOctaves="3" seed="8" type="fractalNoise"/>
+      <feColorMatrix type="saturate" values="0"/>
+      <feComponentTransfer><feFuncA type="table" tableValues="0 .2"/></feComponentTransfer>
+    </filter>
+  </defs>
+  <rect width="1600" height="900" fill="url(#sky)"/>
+  <circle cx="1160" cy="290" r="195" fill="url(#sun)"/>
+  <circle cx="1160" cy="290" r="235" fill="none" stroke="#f1ead7" stroke-width="2" opacity=".28"/>
+  <path d="M0 610 128 542l104 30 126-96 158 83 98-56 142 81 136-53 115 51 106-92 126 74 128-33 151 87v282H0Z" fill="#11120f"/>
+  <g fill="#252723" stroke="#f1ead7" stroke-opacity=".13">
+    <path d="M0 505h150v395H0zM168 565h118v335H168zM308 470h176v430H308zM506 540h122v360H506zM650 495h182v405H650zM852 600h108v300H852zM982 520h151v380H982zM1160 565h105v335h-105zM1290 490h182v410h-182zM1490 590h110v310h-110z"/>
+  </g>
+  <g fill="#f1ead7" opacity=".34">
+    <path d="M28 548h18v7H28zm41 0h18v7H69zm41 0h18v7h-18zM338 510h28v9h-28zm53 0h28v9h-28zm53 0h28v9h-28zM680 535h31v8h-31zm58 0h31v8h-31zm58 0h18v8h-18zM1010 558h22v7h-22zm43 0h22v7h-22zm43 0h22v7h-22zM1322 526h27v8h-27zm51 0h27v8h-27zm51 0h27v8h-27z"/>
+  </g>
+  <path d="m-50 132 1700 420M-20 245l1670 163M220 0l50 900M1410 0l-82 900" stroke="#f1ead7" stroke-width="3" opacity=".28"/>
+  <path d="m-50 142 1700 420" stroke="#d63b2f" stroke-width="5" opacity=".72"/>
+  <rect x="52" y="52" width="1496" height="796" fill="none" stroke="#f1ead7" stroke-width="2" opacity=".16"/>
+  <path d="M0 0h630v900H0z" fill="url(#dots)" opacity=".5"/>
+  <rect width="1600" height="900" filter="url(#grain)" opacity=".28"/>
+</svg>
