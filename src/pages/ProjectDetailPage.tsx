@@ -1,6 +1,6 @@
 import type { CSSProperties } from 'react'
 import { motion } from 'motion/react'
-import { ArrowLeft, ArrowRight, ArrowUpRight, GitBranch } from 'lucide-react'
+import { ArrowLeft, ArrowRight, ArrowUpRight, GitBranch, LockKeyhole } from 'lucide-react'
 import { Link, Navigate, useParams } from 'react-router-dom'
 import { projects } from '../data/portfolio'
 
@@ -18,24 +18,29 @@ export function ProjectDetailPage() {
       <header className="case-hero">
         <div className="case-hero__top">
           <Link className="back-link" to="/projects"><ArrowLeft size={17} /> Project archive</Link>
-          <span className="mono">CASE FILE / {project.index}</span>
+          <span className="mono">{project.category} / {project.year}</span>
         </div>
         <div className="case-hero__grid">
           <motion.div initial={{ opacity: 0, y: 32 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.65 }}>
-            <p className="jp-label">{project.jaLabel}</p>
             <h1>{project.title}</h1>
             <p className="case-hero__summary">{project.summary}</p>
           </motion.div>
           <motion.div
-            className="case-poster"
-            initial={{ opacity: 0, rotate: 2, scale: 0.96 }}
-            animate={{ opacity: 1, rotate: -1, scale: 1 }}
+            className={`case-poster case-poster--${project.visualMode ?? 'text'}`}
+            initial={{ opacity: 0, y: 24 }}
+            animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.7, delay: 0.12 }}
           >
-            <div className="case-poster__lines" />
-            <span>PROJECT<br />{project.index}</span>
-            <strong>{project.shortTitle}</strong>
-            <small>{project.category} / {project.year}</small>
+            {project.media?.[0] ? (
+              <img src={project.media[0].src} alt={project.media[0].alt} />
+            ) : (
+              <div className="case-poster__private">
+                <LockKeyhole aria-hidden="true" />
+                <span>Protected professional work</span>
+                <strong>{project.shortTitle}</strong>
+                <small>Source and interface imagery are not public.</small>
+              </div>
+            )}
           </motion.div>
         </div>
         <div className="case-ledger">
@@ -46,9 +51,20 @@ export function ProjectDetailPage() {
         </div>
       </header>
 
+      {project.media && project.media.length > 1 && (
+        <section className={`case-gallery case-gallery--${project.visualMode ?? 'wide'}`} aria-label={`${project.title} interface gallery`}>
+          {project.media.map((item) => (
+            <figure key={item.src}>
+              <img src={item.src} alt={item.alt} loading="lazy" />
+              <figcaption>{item.alt}</figcaption>
+            </figure>
+          ))}
+        </section>
+      )}
+
       <section className="case-section case-section--split">
         <div>
-          <span className="case-section__index mono">01 / CONTEXT</span>
+          <span className="case-section__index mono">Context</span>
           <h2>The challenge</h2>
         </div>
         <p>{project.challenge}</p>
@@ -56,7 +72,7 @@ export function ProjectDetailPage() {
 
       <section className="case-section case-section--ink">
         <div className="case-section__intro">
-          <span className="case-section__index mono">02 / APPROACH</span>
+          <span className="case-section__index mono">Approach</span>
           <h2>From requirement to working system.</h2>
           <p>{project.approach}</p>
         </div>
@@ -72,7 +88,7 @@ export function ProjectDetailPage() {
 
       <section className="case-section case-section--stack">
         <div>
-          <span className="case-section__index mono">03 / STACK</span>
+          <span className="case-section__index mono">Stack</span>
           <h2>Tools used where they fit.</h2>
         </div>
         <div className="case-stack">
@@ -93,12 +109,12 @@ export function ProjectDetailPage() {
             <GitBranch size={19} /> Inspect repository <ArrowUpRight size={18} />
           </a>
         ) : (
-          <p className="private-note">Professional work · source code is not public.</p>
+          <p className="private-note">Professional work. Source code is not public.</p>
         )}
       </section>
 
       <Link className="next-case" to={`/projects/${nextProject.slug}`}>
-        <span className="mono">NEXT CASE / {nextProject.index}</span>
+        <span className="mono">Next project</span>
         <strong>{nextProject.title}</strong>
         <ArrowRight />
       </Link>

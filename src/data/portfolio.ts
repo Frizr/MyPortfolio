@@ -18,6 +18,8 @@ export type Project = {
   stack: string[]
   repo?: string
   featured?: boolean
+  media?: { src: string; alt: string }[]
+  visualMode?: 'private' | 'phone' | 'wide' | 'game'
 }
 
 export const profile = {
@@ -38,7 +40,7 @@ export const profile = {
 
 export const experience = [
   {
-    period: 'Jul 2026 — Present',
+    period: 'Jul 2026 - Present',
     expected: 'Expected completion: Jan 2027',
     eyebrow: 'Current role / 現在',
     title: 'IT App Developer Intern',
@@ -52,7 +54,7 @@ export const experience = [
     ],
   },
   {
-    period: 'Sep 2023 — Present',
+    period: 'Sep 2023 - Present',
     eyebrow: 'Education / 教育',
     title: 'B.Sc. Information Technology',
     company: 'Telkom University Surabaya',
@@ -91,7 +93,7 @@ export const projects: Project[] = [
     title: 'DBKlik HRIS App',
     shortTitle: 'DBKlik HRIS',
     category: 'Professional',
-    year: '2026 — Present',
+    year: '2026 - Present',
     status: 'Production contribution',
     index: '01',
     jaLabel: '業務システム',
@@ -111,6 +113,7 @@ export const projects: Project[] = [
     ],
     stack: ['Flutter', 'Dart', 'BLoC', 'GoRouter', 'REST APIs', 'Firebase Messaging', 'Secure storage'],
     featured: true,
+    visualMode: 'private',
   },
   {
     slug: 'mygiziapp',
@@ -136,7 +139,6 @@ export const projects: Project[] = [
     ],
     stack: ['Flutter', 'Dart', 'Riverpod', 'Go', 'Gin', 'Gemini Vision AI'],
     repo: 'https://github.com/Frizr/MyGiziApp',
-    featured: true,
   },
   {
     slug: 'mytabungan',
@@ -163,6 +165,12 @@ export const projects: Project[] = [
     stack: ['Flutter', 'Dart', 'Riverpod', 'Firebase Auth', 'Cloud Firestore', 'Biometrics'],
     repo: 'https://github.com/Frizr/MyTabungan',
     featured: true,
+    visualMode: 'phone',
+    media: [
+      { src: '/media/projects/mytabungan-home.webp', alt: 'MyTabungan home screen showing the total savings balance' },
+      { src: '/media/projects/mytabungan-simulator.webp', alt: 'MyTabungan savings simulator screen' },
+      { src: '/media/projects/mytabungan-report.webp', alt: 'MyTabungan savings report screen' },
+    ],
   },
   {
     slug: 'questboard-cloud',
@@ -185,6 +193,12 @@ export const projects: Project[] = [
     stack: ['PHP 8.3+', 'Laravel 13', 'Blade', 'Tailwind CSS', 'Alpine.js', 'Vite', 'MySQL'],
     repo: 'https://github.com/Frizr/QuestBoard-Cloud',
     featured: true,
+    visualMode: 'wide',
+    media: [
+      { src: '/media/projects/questboard-landing.webp', alt: 'QuestBoard landing page with RPG-inspired productivity interface' },
+      { src: '/media/projects/questboard-dashboard.webp', alt: 'QuestBoard guild hall dashboard' },
+      { src: '/media/projects/questboard-quests.webp', alt: 'QuestBoard quest list interface' },
+    ],
   },
   {
     slug: 'boss-laundry',
@@ -206,11 +220,10 @@ export const projects: Project[] = [
     highlights: ['Authentication and roles', 'Orders and payment workflows', 'Reports, services, and settings'],
     stack: ['HTML', 'CSS', 'JavaScript', 'PHP', 'MySQL'],
     repo: 'https://github.com/Frizr/Boss_Laundry',
-    featured: true,
   },
   {
     slug: 'dry',
-    title: 'DRY — Mini Dryer',
+    title: 'DRY: Mini Dryer',
     shortTitle: 'DRY',
     category: 'IoT',
     year: '2026',
@@ -228,7 +241,6 @@ export const projects: Project[] = [
     highlights: ['Temperature and humidity monitoring', 'Automatic stop and target humidity', 'Overheat protection and alerts'],
     stack: ['ESP32', 'Arduino / C++', 'DHT11', 'Relay', 'Firebase RTDB', 'Flutter'],
     repo: 'https://github.com/Frizr/DRY',
-    featured: true,
   },
   {
     slug: 'down',
@@ -250,6 +262,13 @@ export const projects: Project[] = [
     highlights: ['Directional melee combat', 'Enemy chase and attack behavior', 'Shared health and damage components'],
     stack: ['Godot 4.6', 'C#', '.NET', 'State systems', 'Gameplay prototyping'],
     repo: 'https://github.com/Frizr/DOWN',
+    featured: true,
+    visualMode: 'game',
+    media: [
+      { src: '/media/projects/down-gameplay-1.webp', alt: 'DOWN top-down combat prototype in a ruined dungeon environment' },
+      { src: '/media/projects/down-gameplay-2.webp', alt: 'DOWN gameplay prototype showing combat and level layout' },
+      { src: '/media/projects/down-banner.webp', alt: 'DOWN game project title artwork' },
+    ],
   },
   {
     slug: 'kasirkilat',
@@ -271,6 +290,11 @@ export const projects: Project[] = [
     highlights: ['Product and inventory management', 'Sales transaction workflow', 'Reports and role-aware operations'],
     stack: ['Flutter', 'Dart', 'Cloud Firestore', 'GetX'],
     repo: 'https://github.com/Frizr/KasirKilat',
+    visualMode: 'phone',
+    media: [
+      { src: '/media/projects/kasirkilat-dashboard.webp', alt: 'KasirKilat point-of-sale dashboard' },
+      { src: '/media/projects/kasirkilat-transaction.webp', alt: 'KasirKilat sales transaction screen' },
+    ],
   },
   {
     slug: 'sheconnect',

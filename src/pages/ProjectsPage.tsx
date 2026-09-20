@@ -31,7 +31,7 @@ export function ProjectsPage() {
         </div>
         <h1>Selected<br /><span>work.</span></h1>
         <p>
-          Professional contributions, mobile products, full-stack systems, applied AI, IoT prototypes, and game experiments—each described without inflated claims.
+          Professional contributions, mobile products, full-stack systems, applied AI, IoT prototypes, and game experiments. Each is described without inflated claims.
         </p>
       </header>
 
