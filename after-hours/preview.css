@@ -163,7 +163,7 @@ footer .icon{color:var(--dim)}
 #settings[aria-current]{color:var(--tone)}
 .off-air{display:none}
 .silent .off-air{display:block}
-.silent :is(.on-air,#lyrics,#mute,#music,#volume,#captions,footer>.icon){display:none}
+.silent :is(.on-air,#lyrics,#mute,#music,#captions){display:none}
 #settings[aria-current] .icon{color:inherit}
 #reader{width:min(100vw,940px);max-width:none;height:100dvh;max-height:none;margin:auto;padding:0;border:0;color:#f3f7f8;background:#0a0e15;overflow:hidden}
 #reader[open]{display:grid;grid-template-rows:auto minmax(0,1fr)}
@@ -217,7 +217,7 @@ footer .icon{color:var(--dim)}
   @keyframes rise{from{opacity:0;transform:translateY(8px)}}
   @keyframes appear{from{filter:brightness(.45)}}
 }
-#boot{position:fixed;inset:0;z-index:5;display:grid;place-items:center;background:#000;transition:opacity 1s}
+#boot{position:fixed;inset:0;z-index:5;display:grid;place-items:center;background:#000;transition:opacity 1s;will-change:opacity}
 #boot>*{grid-area:1/1}
 #boot.leave{opacity:0;pointer-events:none}
 #block{width:min(300px,62vw);text-align:center;transition:opacity .6s}

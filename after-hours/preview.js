@@ -153,7 +153,10 @@ $('seek').oninput=e=>radio.scrub(e.target.valueAsNumber)
 $('play').onclick=radio.toggle
 $('previous').onclick=()=>radio.step(-1)
 $('next').onclick=()=>radio.step(1)
-function level(){$('volume').style.setProperty('--at',$('volume').value/$('volume').max)}
+function level(){
+  $('volume').style.setProperty('--at',$('volume').value/$('volume').max)
+  rain.volume($('volume').valueAsNumber/60)
+}
 $('volume').addEventListener('input',level)
 level()
 function soundLabel(){
@@ -170,7 +173,7 @@ function labels(){
   for(const [el,en] of translations)el.textContent=english?en:el.dataset.id
   $('lang').textContent=english?'ID':'EN'
   $('lang').ariaLabel=english?'Bahasa Indonesia':'English'
-  $('volume').ariaLabel=text('Radio volume','Volume radio')
+  $('volume').ariaLabel=text('Volume','Volume suara')
   $('lamp').lastElementChild.textContent=text(['Bright','Dim','Off'],['Terang','Redup','Mati'])[lamp]
   $('captions').lastElementChild.textContent=subtitles?text('On','Aktif'):text('Off','Mati')
   const canvas=viewer.querySelector('canvas')
@@ -267,7 +270,9 @@ let currentVideo
 function prepare(video){
   const source=video===videos[0]?'a':'b'
   const choices=Object.entries(clips).filter(([path,url])=>path.startsWith(`./tv-${source}-`) && new URL(url,location.href).href!==video.src)
-  video.src=choices[Math.floor(Math.random()*choices.length)][1]
+  const [path,url]=choices[Math.floor(Math.random()*choices.length)]
+  video.dataset.clip=Object.keys(clips).sort().indexOf(path)
+  video.src=url
 }
 function nextClip(){
   const previous=currentVideo
@@ -351,6 +356,7 @@ $('start').onclick=()=>{
   viewer.querySelector('canvas').focus({preventScroll:true})
   hint(text('Click the apartment to enter','Klik apartemen untuk masuk'),6000)
 }
+rain.prepare()
 if(location.hash==='#portfolio')dashboard()
 import('./camera.js').then(async({start})=>{
   camera=start(viewer,go,fallback,radio.sound,reveal,followLine)

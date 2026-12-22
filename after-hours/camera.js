@@ -225,6 +225,14 @@ export function start(viewer, go, fallback, sound, reveal, followLine) {
       gl.readPixels(0,0,1,1,gl.RGBA,gl.UNSIGNED_BYTE,pixel)
       return performance.now()-start
     }
+    // Upload everything the other views need now, not in the middle of a camera move.
+    const outside=current
+    showClip(document.querySelector('video'))
+    const culled=[]
+    scene.traverse(o=>{if(o.frustumCulled){culled.push(o);o.frustumCulled=false}})
+    for(const view of [1,5])draw(pose(view))
+    for(const o of culled)o.frustumCulled=true
+    draw(outside)
     cost();cost()
     const best=Math.min(cost(),cost(),cost())
     if(best<=9)return

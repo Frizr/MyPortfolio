@@ -1,8 +1,10 @@
 import * as T from 'three'
 import {cityWindow} from './skyline.js'
+import {breathe,fill} from './air.js'
 import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js'
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js'
 import monitorUrl from './monitor.glb?url'
+import ledsUrl from './leds.png?url'
 const files=import.meta.glob(['./materials/concrete*.webp','./materials/fabric*.webp'],{eager:true,import:'default',query:'?url'})
 const loader=new T.TextureLoader()
 T.DefaultLoadingManager.onProgress=(url,done,total)=>dispatchEvent(new CustomEvent('loading',{detail:done/total}))
@@ -16,7 +18,7 @@ const maps=Object.entries(files).map(async ([path,url])=>{
   if(name.startsWith('fabric'))map.repeat.set(2,2)
   surfaces[name]=map
 })
-const [{scene:display}]=await Promise.all([new GLTFLoader().loadAsync(monitorUrl),...maps])
+const [{scene:display},ledStrip]=await Promise.all([new GLTFLoader().loadAsync(monitorUrl),new T.ImageLoader().loadAsync(ledsUrl),...maps])
 if(!display.getObjectByName('screen')?.isMesh)throw Error('Missing Sculta screen')
 const studio=!document.querySelector('#viewer')
 // Night grade: filmic shoulder, muted colour and cool shadows, applied inside each material.
@@ -28,9 +30,12 @@ vec3 CustomToneMapping(vec3 color){
   color*=mix(vec3(.8,.96,1.1),vec3(1.),smoothstep(0.,.3,level));
   return clamp((color*(2.51*color+.03))/(color*(2.43*color+.59)+.14),0.,1.);
 }`)
-// Most of the 13 lights reach only part of the room. Skip their shading where nothing would show.
+// Skip a light's shading where it does not reach.
 const direct='RE_Direct( directLight, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight );'
 T.ShaderChunk.lights_fragment_begin=T.ShaderChunk.lights_fragment_begin.replaceAll(direct,`if(directLight.visible&&dot(geometryNormal,directLight.direction)>0.){${direct}}`)
+  .replaceAll('( directLight.visible && receiveShadow )','( directLight.visible && receiveShadow && dot( geometryNormal, directLight.direction ) > 0. )')
+// Without an explicit gradient the GPU must take every shadow sample, even for skipped lights.
+T.ShaderChunk.shadowmap_pars_fragment=T.ShaderChunk.shadowmap_pars_fragment.replace('texture( shadowMap, vec4( direction, dp ) )','textureGrad( shadowMap, vec4( direction, dp ), vec3( 0. ), vec3( 0. ) )')
 const r=new T.WebGLRenderer({alpha:true,antialias:true,stencil:true,preserveDrawingBuffer:studio})
 if(studio)r.setSize(2400,1800,false)
 r.toneMapping=T.CustomToneMapping;r.toneMappingExposure=1.27
@@ -39,6 +44,9 @@ const scene=new T.Scene(),cam=new T.PerspectiveCamera(27,4/3,.1,60)
 cam.position.setFromSphericalCoords(18.8,Math.PI/2-.43,.14)
 cam.position.y+=.91
 cam.lookAt(0,.91,0)
+// Building the room in one go freezes the loader, so let the page draw between parts.
+const pause=()=>new Promise(done=>setTimeout(done))
+await pause()
 const pi=Math.PI,black=0x131928,steel=0x495065,wood=0x555d6b,rust=0x9c4419,orange=0xff813d,ivory=0xffebc3,cyan=0x6aeaff,pink=0xff2661
 let seed=42
 const rand=()=>((seed=seed*16807%2147483647)/2147483647)
@@ -80,6 +88,7 @@ const grunge=(()=>{
 export function age(material,half=new T.Vector3(),packed=false){
   material.userData.half=half
   material.onBeforeCompile=shader=>{
+    breathe(shader)
     shader.uniforms.grunge={value:grunge}
     shader.uniforms.halfSize={value:half}
     shader.vertexShader=shader.vertexShader.replace('#include <common>',`#include <common>
@@ -201,6 +210,7 @@ const key=new T.DirectionalLight(0x9ebdff,.5);key.position.set(4,7,4);scene.add(
 // Solid under the apartment, then dissolves into the page's night so no edge or horizon shows.
 const roof=new T.MeshStandardMaterial({color:0x232c42,roughness:.6,envMap:scene.environment,envMapIntensity:.14})
 roof.onBeforeCompile=shader=>{
+  breathe(shader)
   shader.uniforms.grunge={value:grunge}
   shader.vertexShader=shader.vertexShader.replace('#include <common>','#include <common>\nvarying vec2 vSpot;')
     .replace('#include <begin_vertex>','#include <begin_vertex>\nvSpot=position.xy;')
@@ -260,6 +270,7 @@ box(deckplate,0,-.015,0,6,.03,5)
 row(12,i=>[steel,-2.86+i*.52,-.245,2.65],new RoundedBoxGeometry(.5,.25,.03,1,.012))
 row(42,i=>[black,-2.94+i*.064,-.25,2.67,.03,.145,.02])
 neon(cyan,3.163,-.15,-.55,.012,.022,3.75)
+await pause()
 // The front fascia and wayfinding belong to the roof, not the camera.
 box(steel,0,-.09,2.73,3.76,.78,.19,.055)
 print(0,-.08,2.833,3.67,.705,tex(1536,296,c=>{
@@ -320,6 +331,7 @@ for(const [i,page,label,kanji,note,color,shift,swing] of [
 box(concrete,-3.07,1.48,0,.17,3.1,5.24)
 for(let i=0;i<10;i++)box(black,-2.98,1.49,-2.47+i*.5,.04,2.95,.015)
 box(concrete,0,1.49,-2.55,6.24,3.08,.18)
+await pause()
 // Fixed exterior service facade; both walls stay in place throughout the orbit.
 for(const y of [.22,.36,2.64,2.78]){
   pipe(steel,.045,[-3.22,y,2.5],[-3.22,y,-2.4],[-3.1,y,-2.71],[2.97,y,-2.71])
@@ -375,6 +387,7 @@ weave.map=tex(512,614,(c,w,h)=>{
 const rug=mesh(new T.PlaneGeometry(2.41,2.9),weave,-1.54,.0245,.26)
 rug.rotation.x=-pi/2
 for(const x of [-2.48,-1.84])for(const z of [-.74,1.16])cyl(black,x,.12,z,.045,.24)
+await pause()
 // Couch: salvaged transit seating bolted to a steel frame, one lit edge under the seat.
 box(steel,-2.2,.1,.22,1,.05,2.3,.008)
 box(black,-2.22,.21,.22,.96,.17,2.28,.02)
@@ -424,6 +437,7 @@ const steam=Array.from({length:9},()=>{
 })
 scene.children.slice(loungeStart).forEach(o=>o.userData.action='sofa')
 const shadeStart=scene.children.length
+await pause()
 // Work light: one caged sodium tube in a salvaged rail. Index 2 is the tube that cycleLamp dims.
 box(black,-2.37,.03,-1.47,.34,.06,.34,.012)
 box(black,-2.41,1.02,-1.51,.075,1.94,.075,.008)
@@ -479,6 +493,7 @@ function plant(x,y,z,s,kind=0){
 plant(-1.69,0,-1.99,1.27)
 for(let i=0;i<4;i++)box(wood,-2.32,.13+i*.362,2.03,1.32,.05,.44)
 for(const x of [-2.95,-1.69])box(black,x,.63,2.03,.062,1.23,.45)
+await pause()
 // Salvaged data rack: blade servers, shard library, cells and a crash helmet.
 for(let i=0;i<4;i++){
   box(black,-2.32,.2+i*.077,2.03,1.2,.066,.38,.006)
@@ -542,6 +557,7 @@ function fibre(x,y,z){
   glow(x,y+.25,z,0x8a6bff,.42,.36,.3)
 }
 fungus(-2.66,1.24,2.03,.82)
+await pause()
 // Desk
 box(slab,1.365,.777,-1.76,2.68,.095,.88,.026).userData.action='desk'
 for(const x of [.15,2.55])for(const z of [-2.06,-1.43])box(black,x,.37,z,.088,.74,.09)
@@ -572,10 +588,13 @@ spill.position.set(2.51,1.52,-.48)
 scene.add(spill)
 const tvStart=scene.children.length
 // LED tape around the panel: a 16×9 copy of the current video frame colours every point of the edge.
+// The copies are made ahead of time by leds.cjs; reading them back from a playing video stalls the GPU.
 const LED=[16,9],cells=LED[0]*LED[1]
 const sample=document.createElement('canvas')
-sample.width=LED[0];sample.height=LED[1]
+sample.width=ledStrip.width;sample.height=ledStrip.height
 const pixels=sample.getContext('2d',{willReadFrequently:true})
+pixels.drawImage(ledStrip,0,0)
+const strip=pixels.getImageData(0,0,sample.width,sample.height).data
 const wanted=new Float32Array(cells*3).fill(.12),shownLight=new Float32Array(cells*3).fill(.12)
 const ledMap=new T.DataTexture(new Uint8Array(cells*4).fill(255),...LED)
 ledMap.magFilter=ledMap.minFilter=T.LinearFilter
@@ -606,10 +625,9 @@ function illuminateTV(t){
   const video=videoMaterial.map.image
   const now=performance.now()
   if(video.readyState>=2 && now-lastSample>90){
-    pixels.drawImage(video,0,0,...LED)
-    const data=pixels.getImageData(0,0,...LED).data
+    const row=video.dataset.clip*50+Math.min(49,Math.floor(video.currentTime*10)),start=row*cells*4
     for(let i=0;i<cells;i++){
-      const [r,g,b]=[data[i*4]/255,data[i*4+1]/255,data[i*4+2]/255]
+      const [r,g,b]=[strip[start+i*4]/255,strip[start+i*4+1]/255,strip[start+i*4+2]/255]
       const grey=.3*r+.59*g+.11*b,peak=Math.max(r,g,b),chroma=peak?(peak-Math.min(r,g,b))/peak:0
       // Push the hue and hold back neutrals, so pale scenes tint the wall instead of whitening it.
       const level=.34+.66*T.MathUtils.smoothstep(chroma,.04,.32),row=(LED[1]-1-Math.floor(i/LED[0]))*LED[0]+i%LED[0]
@@ -722,6 +740,7 @@ cyl(black,.283,.85,-1.77,.115,.045);pipe(steel,.017,[.283,.85,-1.77],[.14,1.26,-
 cyl(black,.431,1.477,-1.78,.072,.129,.142);cyl(ivory,.431,1.404,-1.78,.128,.018,.128,true);glow(.43,1.376,-1.68,orange,.91,.89)
 const deskLamp=scene.children.slice(deskStart)
 deskLamp.forEach(o=>o.userData.action='lamp')
+await pause()
 // Office chair
 const chairStart=scene.children.length
 for(let i=0;i<5;i++){const a=i*pi*.4;box(black,1.41+Math.cos(a)*.169,.119,-.76+Math.sin(a)*.169,.36,.047,.047).rotation.y=-a;ball(black,1.41+Math.cos(a)*.333,.066,-.76+Math.sin(a)*.333,.055,.064,.056)}
@@ -790,6 +809,7 @@ export function toggleFridge(reduced){
   if(reduced)hinge.rotation.y=doorTarget
 }
 crops(2.48,1.919,1.52)
+await pause()
 // Ceiling service runs, recessed panels and a record shelf below the screen.
 const overhead=scene.children.length
 for(const x of [-2.52,-2.32,2.46])pipe(steel,.064,[x,2.81,-2.42],[x,2.81,0],[x,2.81,2.44])
@@ -825,7 +845,8 @@ const warmth=scene.children.filter(o=>o.isPointLight && [0xff8836,0xff8f44,0xff7
 const halos=[floorLamp.at(-1),deskLamp.at(-1),scene.children.at(-1)]
 for(const o of warmth)o.userData.base=o.intensity
 for(const o of halos)o.userData.base=o.material.opacity
-let brightness=0
+let brightness=0,poured=0,pour
+const dim=[.85,.29,0]
 export function cycleLamp(){brightness=(brightness+1)%3;return brightness}
 export function animateRoom(t,signal=0){
   const now=performance.now()
@@ -833,7 +854,8 @@ export function animateRoom(t,signal=0){
   doorTime=now
   scrollLyrics?.()
   animateCity(t)
-  const amount=[.85,.29,0][brightness]*(.965+.035*Math.cos(t*.72))
+  const amount=dim[brightness]*(.965+.035*Math.cos(t*.72))
+  if(poured!==brightness){poured=brightness;pour?.(dim[brightness])}
   for(const light of warmth)light.intensity=light.userData.base*amount
   for(const halo of halos)halo.material.opacity=halo.userData.base*amount
   floorLamp[2].material.color.setHex(0xff8a3c).multiplyScalar(.06+amount)
@@ -853,6 +875,7 @@ export function animateRoom(t,signal=0){
   for(const sign of directory)sign.material.color.setScalar(hover===sign.userData.page?2.3:1.35)
   monitors.forEach(o=>o.material.color.setScalar(hover==='monitor'?1.28:1))
 }
+await pause()
 // Initialized after the desk and radio are assembled.
 // Desk wiring, tabletop radio and a clock on the shelf.
 pipe(black,.012,[2.15,.88,-1.75],[2,.84,-1.53],[1.68,.85,-1.43],[1.65,.8,-1.29],[1.63,.4,-1.29],[1.77,.27,-1.59])
@@ -914,6 +937,7 @@ const runs=(c,w,h)=>{
 for(const x of [-2.49,2.51])decal(x,-.245,2.672,1.12,.2,0,900,160,hazard)
 decal(0,2.33,-2.645,6.1,1.3,pi,1024,256,runs,.85)
 decal(-3.158,2.33,0,5.1,1.3,-pi/2,1024,256,runs,.85)
+await pause()
 // Tube sign on the lounge wall, standing off a scuffed backing plate.
 box(black,-2.945,1.83,1.42,.03,.86,1.36,.01)
 const script=print(-2.9,1.83,1.42,1.3,.82,tex(1024,646,(c,w,h)=>{
@@ -953,6 +977,7 @@ for(const [x,z,color] of [[-.83,.06,yellow],[-1.12,.42,0x1f4d54]]){cyl(color,x,.
 scene.children.slice(clutter).forEach(o=>o.userData.action='sofa')
 for(const [x,z,color] of [[.6,-1.6,yellow],[.67,-1.52,pink]]){cyl(color,x,.883,z,.031,.115);cyl(steel,x,.943,z,.027,.006)}
 row(5,i=>[[pink,cyan,yellow,orange,ivory][i],2.1+i*.012,.834+i*.007,-1.46+i*.01,.1,.006,.045])
+await pause()
 // Service loom along the left wall and power box beside the window.
 for(let i=0;i<5;i++)pipe([black,black,0x7a2118,black,0x8a7a1c][i],.011,[-2.94,2.55-i*.02,2.4],[-2.93,2.3-i*.03,1.95],[-2.93,2.36-i*.026,1.2],[-2.94,2.55-i*.02,.7])
 box(steel,-2.93,.98,-1.98,.1,.46,.34,.012)
@@ -961,6 +986,17 @@ neon(cyan,-2.876,.86,-1.9,.006,.012,.05);neon(orange,-2.876,.86,-2.02,.006,.012,
 // The neon sign spills onto the wet street.
 const mirror=mesh(new T.PlaneGeometry(6.4,3),new T.MeshBasicMaterial({map:halo,color:0xff2f8e,transparent:true,opacity:.3,depthWrite:false,blending:T.AdditiveBlending}),0,-.415,3.5,true)
 mirror.rotation.x=-pi/2
+await pause()
+// Lamps that move, follow the TV, cast shadows or mirror sharply in the wet floor stay live;
+// the rest go into the air map.
+{
+  const still=scene.children.filter(o=>o.isPointLight&&!o.castShadow&&o!==spill&&o!==sweep&&o.color.getHex()!==0xff2a1c)
+  const dimmed=still.filter(o=>warmth.includes(o))
+  for(const o of dimmed){o.intensity=o.userData.base;warmth.splice(warmth.indexOf(o),1)}
+  pour=fill(still.filter(o=>!dimmed.includes(o)),dimmed)
+  pour(dim[0])
+  scene.remove(...still)
+}
 export {r as renderer,scene,monitors}
 // Parts that turn, sway or change colour, so they keep their own mesh.
 export const moving=new Set([...leaves,...fans,...steam,...directory,...monitors,...floorLamp,...deskLamp,dial,tv])
