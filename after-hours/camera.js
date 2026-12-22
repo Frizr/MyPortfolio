@@ -206,7 +206,7 @@ export function start(viewer, go, fallback, sound, reveal, followLine) {
           moving=true
         }
         if(moving)draw(pose(level))
-        else if(now-last>=(level===2?48:38))render()
+        else if(now-last>=(level===2?30:13))render()
         else {timer=requestAnimationFrame(update);return}
         last=now
       }
@@ -230,7 +230,11 @@ export function start(viewer, go, fallback, sound, reveal, followLine) {
     showClip(document.querySelector('video'))
     const culled=[]
     scene.traverse(o=>{if(o.frustumCulled){culled.push(o);o.frustumCulled=false}})
-    for(const view of [1,5])draw(pose(view))
+    for(const view of [1,5]){
+      draw(pose(view))
+      // The first click test measures every shape it could hit.
+      hit({clientX:innerWidth/2,clientY:innerHeight/2})
+    }
     for(const o of culled)o.frustumCulled=true
     draw(outside)
     cost();cost()

@@ -1,8 +1,10 @@
 import * as T from 'three'
 import {cityWindow} from './skyline.js'
 import {breathe,fill} from './air.js'
+import {PICK_LAYER} from './pack.js'
 import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js'
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js'
+import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js'
 import monitorUrl from './monitor.glb?url'
 import ledsUrl from './leds.png?url'
 const files=import.meta.glob(['./materials/concrete*.webp','./materials/fabric*.webp'],{eager:true,import:'default',query:'?url'})
@@ -168,17 +170,18 @@ function pipe(c,rad,...pts){return mesh(new T.TubeGeometry(new T.CatmullRomCurve
 function tex(w,h,fn){const a=document.createElement('canvas');a.width=w;a.height=h;fn(a.getContext('2d'),w,h);const t=new T.CanvasTexture(a);t.colorSpace=T.SRGBColorSpace;t.anisotropy=8;return t}
 function print(x,y,z,w,h,map,ang=0){const o=mesh(new T.PlaneGeometry(w,h),new T.MeshBasicMaterial({map}),x,y,z,true);o.rotation.y=ang;return o}
 // Gas tube: hot core inside a coloured glow that thickens toward the axis from any angle.
-const aura=new Map()
+const aura=new T.ShaderMaterial({transparent:true,depthWrite:false,blending:T.AdditiveBlending,
+  vertexShader:'attribute vec3 tint;varying vec3 n,v,c;void main(){vec4 p=modelViewMatrix*vec4(position,1.);n=normalize(normalMatrix*normal);v=normalize(-p.xyz);c=tint;gl_Position=projectionMatrix*p;}',
+  fragmentShader:`varying vec3 n,v,c;void main(){float g=pow(abs(dot(normalize(n),normalize(v))),3.5);gl_FragColor=vec4(c*g*.36,g*.36);
+    #include <tonemapping_fragment>
+    #include <colorspace_fragment>
+  }`})
 function gas(color,rad,...pts){
   const curve=new T.CatmullRomCurve3(pts.map(v=>new T.Vector3(...v)),false,'catmullrom',.02),steps=pts.length*8
   const core=mesh(new T.TubeGeometry(curve,steps,rad,8),new T.MeshBasicMaterial({color:new T.Color(color).lerp(new T.Color(0xffffff),.16).multiplyScalar(1.7)}),0,0,0,true)
-  if(!aura.has(color))aura.set(color,new T.ShaderMaterial({transparent:true,depthWrite:false,blending:T.AdditiveBlending,uniforms:{tint:{value:new T.Color(color)}},
-    vertexShader:'varying vec3 n,v;void main(){vec4 p=modelViewMatrix*vec4(position,1.);n=normalize(normalMatrix*normal);v=normalize(-p.xyz);gl_Position=projectionMatrix*p;}',
-    fragmentShader:`uniform vec3 tint;varying vec3 n,v;void main(){float g=pow(abs(dot(normalize(n),normalize(v))),3.5);gl_FragColor=vec4(tint*g*.36,g*.36);
-      #include <tonemapping_fragment>
-      #include <colorspace_fragment>
-    }`}))
-  mesh(new T.TubeGeometry(curve,steps,rad*7,12),aura.get(color),0,0,0,true)
+  const sheath=new T.TubeGeometry(curve,steps,rad*7,12),tint=new T.Color(color).toArray()
+  sheath.setAttribute('tint',new T.Float32BufferAttribute(Array.from({length:sheath.attributes.position.count},()=>tint).flat(),3))
+  mesh(sheath,aura,0,0,0,true)
   return core
 }
 const halo=tex(128,128,c=>{const g=c.createRadialGradient(64,64,0,64,64,64);g.addColorStop(0,'#fff');g.addColorStop(.25,'#ffffff48');g.addColorStop(1,'#ffffff00');c.fillStyle=g;c.fillRect(0,0,128,128)})
@@ -232,6 +235,12 @@ for(let i=0;i<vertices.count;i++){
   shading.push(value,value,value,1-T.MathUtils.smootherstep(radius,5,12.5))
 }
 deck.setAttribute('color',new T.Float32BufferAttribute(shading,4))
+// Leave out the outskirts that are fully transparent anyway.
+{
+  const all=[...deck.index.array],seen=[]
+  for(let i=0;i<all.length;i+=3)if([0,1,2].some(n=>shading[all[i+n]*4+3]>0))seen.push(all[i],all[i+1],all[i+2])
+  deck.setIndex(seen)
+}
 roof.vertexColors=roof.transparent=true
 roof.emissive.setHex(0x060b16)
 const ground=mesh(deck,roof,0,-.46,0)
@@ -451,7 +460,7 @@ pipe(black,.012,[-2.41,.1,-1.54],[-2.5,.03,-1.75],[-2.85,.04,-1.98],[-2.92,.75,-
 glow(-2.3,1.25,-1.4,orange,1.15,2.5,.42)
 const floorLamp=scene.children.slice(shadeStart)
 floorLamp.forEach(o=>o.userData.action='lamp')
-const leaves=[]
+const leaves=[],breeze={value:0}
 // Engineered cuttings in sealed hydroponic tubes: dark blades, luminous sap, their own grow light.
 const veins=tex(128,256,c=>{
   c.fillStyle='#000';c.fillRect(0,0,128,256)
@@ -519,13 +528,14 @@ ball(0x23262d,-1.92,1.02,2.06,.12,.125,.14);const visor=ball(0x05070a,-1.92,1.02
 gas(0xff1a2c,.006,[-2.94,.505,2.262],[-1.7,.505,2.262]);gas(cyan,.006,[-2.94,.867,2.262],[-1.7,.867,2.262])
 // Each growth is a different species with its own life support.
 function fungus(x,y,z,s){
+  const flesh=new T.MeshStandardMaterial({color:0x5a2408,emissive:0xff7a1c,emissiveIntensity:.95,roughness:.3,side:T.DoubleSide})
   cyl(black,x,y+.04*s,z,.26*s,.08*s,.29*s);cyl(0x1a1512,x,y+.085*s,z,.235*s,.02*s)
   const dome=mesh(new T.SphereGeometry(.25*s,28,16,0,pi*2,0,pi/2),tube,x,y+.1*s,z);dome.scale.y=2;dome.castShadow=false
   mesh(new T.TorusGeometry(.252*s,.013*s,8,40),steel,x,y+.1*s,z).rotation.x=pi/2
   for(let i=0;i<9;i++){
     const a=i*2.4,r=(.03+i*.018)*s,h=(.36-i*.026)*s,cx=x+Math.cos(a)*r,cz=z+Math.sin(a)*r
     pipe(0xb9a58c,.009*s,[cx,y+.09*s,cz],[cx+.012*s,y+.09*s+h*.6,cz],[cx,y+.09*s+h,cz])
-    const cap=mesh(new T.SphereGeometry((.068-i*.0035)*s,20,10,0,pi*2,0,pi*.55),new T.MeshStandardMaterial({color:0x5a2408,emissive:0xff7a1c,emissiveIntensity:.95,roughness:.3,side:T.DoubleSide}),cx,y+.075*s+h,cz)
+    const cap=mesh(new T.SphereGeometry((.068-i*.0035)*s,20,10,0,pi*2,0,pi*.55),flesh,cx,y+.075*s+h,cz)
     cap.scale.y=.75
   }
   glow(x,y+.33*s,z,0xff7a1c,.9*s,.9*s,.32)
@@ -860,7 +870,7 @@ export function animateRoom(t,signal=0){
   for(const halo of halos)halo.material.opacity=halo.userData.base*amount
   floorLamp[2].material.color.setHex(0xff8a3c).multiplyScalar(.06+amount)
   deskLamp[3].material.color.setHex(ivory).multiplyScalar(.04+amount)
-  leaves.forEach((o,i)=>o.rotation.z=.03*Math.sin(t*1.1+i*.7)+.012*Math.sin(t*2.3+i))
+  breeze.value=t
   fans.forEach((o,i)=>o.rotation.y=t*(2.9+i*.33))
   steam.forEach((o,i)=>{
     const u=(t*.42+i/steam.length)%1
@@ -999,7 +1009,35 @@ await pause()
 }
 export {r as renderer,scene,monitors}
 // Parts that turn, sway or change colour, so they keep their own mesh.
-export const moving=new Set([...leaves,...fans,...steam,...directory,...monitors,...floorLamp,...deskLamp,dial,tv])
+export const moving=new Set([...fans,...steam,...directory,...monitors,...halos,floorLamp[2],deskLamp[3],dial,tv])
+// Every leaf turns about its own stem in the vertex shader, so one mesh holds a whole kind.
+for(const material of new Set(leaves.map(o=>o.material))){
+  const parts=leaves.filter(o=>o.material===material)
+  const whole=new T.Mesh(mergeGeometries(parts.map(o=>{
+    o.updateMatrix()
+    const shape=o.geometry.clone().applyMatrix4(o.matrix),count=shape.attributes.position.count
+    const {x,y,z}=o.position,stem=[x,y,z,o.rotation.y]
+    shape.setAttribute('stem',new T.Float32BufferAttribute(Array.from({length:count},()=>stem).flat(),4))
+    shape.setAttribute('turn',new T.Float32BufferAttribute(new Array(count).fill(leaves.indexOf(o)),1))
+    return shape
+  })),material)
+  material.onBeforeCompile=shader=>{
+    breathe(shader)
+    shader.uniforms.breeze=breeze
+    shader.vertexShader=shader.vertexShader.replace('#include <common>',`#include <common>
+      attribute vec4 stem;attribute float turn;uniform float breeze;
+      vec3 swing(vec3 v,vec3 a,float r){return v*cos(r)+cross(a,v)*sin(r)+a*dot(a,v)*(1.-cos(r));}`)
+      .replace('#include <beginnormal_vertex>',`#include <beginnormal_vertex>
+      vec3 hingeAxis=vec3(sin(stem.w),0.,cos(stem.w));
+      float bend=.03*sin(breeze*1.1+turn*.7)+.012*sin(breeze*2.3+turn);
+      objectNormal=swing(objectNormal,hingeAxis,bend);`)
+      .replace('#include <begin_vertex>','#include <begin_vertex>\ntransformed=stem.xyz+swing(position-stem.xyz,hingeAxis,bend);')
+  }
+  whole.castShadow=whole.receiveShadow=true
+  whole.raycast=()=>{}
+  scene.add(whole)
+  for(const o of parts)o.layers.set(PICK_LAYER)
+}
 if(studio){
 r.render(scene,cam)
 // Bake the soft highlight pass into the fallback still.

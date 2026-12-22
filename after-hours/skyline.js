@@ -1,4 +1,5 @@
 import * as T from 'three'
+import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js'
 
 // A real city behind the glass. The pane marks the stencil, clears depth inside itself, and
 // everything here draws only where that mark is set, so the wall can stay a solid box.
@@ -34,6 +35,20 @@ export function cityWindow(scene,tex,halo,width,height,x,y,z){
     city.add(object)
     return object
   }
+  // Fixed pieces with one material become one mesh; each keeps its colour in its vertices.
+  function whole(parts,material,order){
+    return put(new T.Mesh(mergeGeometries(parts.map(({geometry,position,rotation,tint})=>{
+      const shape=geometry.clone().applyMatrix4(new T.Matrix4().makeRotationFromEuler(rotation).setPosition(position))
+      if(tint)shape.setAttribute('color',new T.Float32BufferAttribute(Array.from({length:shape.attributes.position.count},()=>tint.toArray()).flat(),3))
+      return shape
+    })),inside(material)),order)
+  }
+  function part(list,geometry,tint){
+    const o=Object.assign(new T.Object3D(),{geometry,tint:tint&&new T.Color(tint)})
+    list.push(o)
+    return o
+  }
+  const plates=[],bleeds=[],strips=[],rails=[]
   function layer(material,order){
     const mesh=put(new T.Mesh(pane,material),order)
     mesh.position.set(x,y,z)
@@ -165,9 +180,9 @@ export function cityWindow(scene,tex,halo,width,height,x,y,z){
   // Signs are physical panels bolted to facades, each with a soft halo in the smog.
   function sign(w,h,cx,cy,cz,color,draw,turn=0,power=1.5){
     const map=tex(Math.round(512*Math.min(1,w/h)),Math.round(512*Math.min(1,h/w)),draw)
-    const frame=put(new T.Mesh(new T.BoxGeometry(w+.16,h+.16,.22),inside(new T.MeshBasicMaterial({color:0x05070c}))))
+    const frame=part(plates,new T.BoxGeometry(w+.16,h+.16,.22),0x05070c)
     const face=put(new T.Mesh(new T.PlaneGeometry(w,h),inside(new T.MeshBasicMaterial({map,color:new T.Color().setScalar(power)}))))
-    const bleed=put(new T.Mesh(new T.PlaneGeometry(w*2.6+1,h*2.2+1),inside(new T.MeshBasicMaterial({map:halo,color:new T.Color(color).multiplyScalar(.16),blending:T.AdditiveBlending,depthWrite:false}))),13)
+    const bleed=part(bleeds,new T.PlaneGeometry(w*2.6+1,h*2.2+1),new T.Color(color).multiplyScalar(.16))
     for(const [o,depth] of [[frame,-.13],[face,0],[bleed,.05]]){
       o.rotation.y=turn;o.position.set(cx+Math.sin(turn)*depth,cy,cz+Math.cos(turn)*depth)
     }
@@ -195,16 +210,19 @@ export function cityWindow(scene,tex,halo,width,height,x,y,z){
 
   const bulbs=tex(1024,64,c=>{c.fillStyle='#05070d';c.fillRect(0,0,1024,64);c.fillStyle='#ff1c30';c.fillRect(0,4,1024,9);c.fillStyle='#ffc79a';for(let i=0;i<46;i++)c.fillRect(8+i*22,31,12,11)})
   for(const [cy,w,d] of [[1.7,6.7,5.1],[-1,6.7,5.1],[-2.7,9,5.7],[-7.5,9,5.7],[-12,9,5.7]]){
-    const deck=put(new T.Mesh(new T.BoxGeometry(w,.42,d),inside(new T.MeshBasicMaterial({color:0x04060b}))));deck.position.set(-3,cy,-20)
+    const deck=part(plates,new T.BoxGeometry(w,.42,d),0x04060b);deck.position.set(-3,cy,-20)
     for(const [turn,len,ox,oz] of [[0,w,0,d/2+.03],[pi/2,d,w/2+.03,0],[-pi/2,d,-w/2-.03,0]]){
-      const o=put(new T.Mesh(new T.PlaneGeometry(len,.42),inside(new T.MeshBasicMaterial({map:bulbs,color:new T.Color().setScalar(1.6)}))));o.position.set(-3+ox,cy,-20+oz);o.rotation.y=turn
+      const o=part(strips,new T.PlaneGeometry(len,.42),new T.Color().setScalar(1.6));o.position.set(-3+ox,cy,-20+oz);o.rotation.y=turn
     }
   }
   // Skybridges cross the avenue at falling heights, so its depth can be read from above.
   for(const [cy,cz] of [[-5.6,-28],[-10.5,-39],[-14.5,-53]]){
-    const deck=put(new T.Mesh(new T.BoxGeometry(5.6,.9,1.3),inside(new T.MeshBasicMaterial({color:0x0a0d18}))));deck.position.set(avenue,cy,cz)
-    const strip=put(new T.Mesh(new T.PlaneGeometry(5.6,.42),inside(new T.MeshBasicMaterial({map:bulbs,color:new T.Color().setScalar(1.3)}))));strip.position.set(avenue,cy,cz+.7)
+    const deck=part(plates,new T.BoxGeometry(5.6,.9,1.3),0x0a0d18);deck.position.set(avenue,cy,cz)
+    const strip=part(strips,new T.PlaneGeometry(5.6,.42),new T.Color().setScalar(1.3));strip.position.set(avenue,cy,cz+.7)
   }
+  whole(plates,new T.MeshBasicMaterial({vertexColors:true}))
+  whole(strips,new T.MeshBasicMaterial({map:bulbs,vertexColors:true}))
+  whole(bleeds,new T.MeshBasicMaterial({map:halo,vertexColors:true,blending:T.AdditiveBlending,depthWrite:false}),13)
   // Hologram over the plaza: slow rotating rings.
   const holo=[0,1,2].map(i=>put(new T.Mesh(new T.TorusGeometry(1.5-i*.36,.025,6,60),inside(new T.MeshBasicMaterial({color:new T.Color(i===1?0xff3524:0x37d8ff).multiplyScalar(1.4),blending:T.AdditiveBlending,depthWrite:false}))),13))
   holo.forEach(o=>o.position.set(avenue,-3.2,-17.5))
@@ -215,9 +233,10 @@ export function cityWindow(scene,tex,halo,width,height,x,y,z){
     fragmentShader:`varying vec3 p,n;${common}
       void main(){vec3 c=vec3(.03,.04,.06)*(1.+n.y)+vec3(.02,.4,.55)*step(.5,n.z)*step(-2.82,p.y)*step(p.y,-2.76);gl_FragColor=vec4(haze(c,p),1.);${finish}}`}))
   const line=new T.Group();line.rotation.y=.04
-  const rail=(w,h,d,cx,cy,cz)=>{const o=new T.Mesh(new T.BoxGeometry(w,h,d),dark);o.position.set(cx,cy,cz);o.renderOrder=12;o.raycast=()=>{};o.frustumCulled=false;line.add(o)}
+  const rail=(w,h,d,cx,cy,cz)=>{part(rails,new T.BoxGeometry(w,h,d)).position.set(cx,cy,cz)}
   rail(66,.34,.9,0,-2.9,-10.4);for(let i=-4;i<=4;i++){rail(.5,17,.5,i*7.5,-11.5,-10.4);rail(1.2,.4,.9,i*7.5,-3.25,-10.4)}
   city.add(line)
+  line.add(whole(rails,dark))
   const train=new T.Mesh(new T.BoxGeometry(17,.72,.62),inside(new T.ShaderMaterial({
     vertexShader:'uniform mat4 toCity;varying vec3 q,n,p;void main(){q=position;n=normal;vec4 w=modelMatrix*vec4(position,1.);p=(toCity*w).xyz;gl_Position=projectionMatrix*viewMatrix*w;}',
     fragmentShader:`varying vec3 q,n,p;${common}
