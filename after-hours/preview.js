@@ -285,6 +285,15 @@ for(const video of videos)video.onended=()=>{
   prepare(next)
   video.play().catch(()=>{})
 }
+// A request can hang without ever failing. Ask again while not even the header has arrived.
+setInterval(()=>{
+  if(document.hidden)return
+  for(const video of videos){
+    if(!video.src||video.readyState)continue
+    prepare(video)
+    if(video===currentVideo&&stage>0)video.play().catch(()=>{})
+  }
+},5000)
 function fallback(error){
   console.error(error)
   failed=true
