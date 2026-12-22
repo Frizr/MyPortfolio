@@ -23,8 +23,8 @@
   ],
   "rewrites": [
     {
-      "source": "/(.*)",
-      "destination": "/index.html"
+      "source": "/((?!assets/|media/).*)",
+      "destination": "/"
     }
   ]
 }
