@@ -1,0 +1,5 @@
+units("mm")
+case = box(1010,58,523,at=(0,0,515)) | bevel(all,9,segs=3) | mat("graphite",color=(0.12,0.14,0.19),metallic=0.7,roughness=0.31)
+screen = box(977,3,490,at=(0,-30.5,515)) | mat("display",color=(0.01,0.04,0.08))
+stand = box(64,55,237.5,at=(0,0,134.75)) | bevel(vertical,6,segs=3)
+base = box(358,226,16,z0=0) | bevel(vertical,19,segs=4) | mat("base",color=(0.11,0.12,0.18))

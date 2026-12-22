@@ -1,0 +1,89 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="860" viewBox="0 0 1280 860" role="img" aria-labelledby="title desc">
+  <title id="title">After Hours — denah apartemen dan kamera</title>
+  <desc id="desc">Studio enam kali lima meter. Sofa di kiri, meja kerja di kanan atas, jendela di belakang. Kamera masuk dari sisi depan yang terbuka lalu mendekati monitor dari kiri kursi.</desc>
+  <defs>
+    <pattern id="floor" width="50" height="50" patternUnits="userSpaceOnUse">
+      <rect width="50" height="50" fill="#172331"/><path d="M0 50V0H50" stroke="#253748" fill="none"/>
+    </pattern>
+    <linearGradient id="glass" x2="0" y2="1">
+      <stop stop-color="#30e3ff" stop-opacity=".28"/><stop offset="1" stop-color="#30e3ff" stop-opacity="0"/>
+    </linearGradient>
+    <radialGradient id="lamp"><stop stop-color="#ffaf58" stop-opacity=".53"/><stop offset="1" stop-color="#ffaf58" stop-opacity="0"/></radialGradient>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0 10 5 0 10Z" fill="#ff809b"/></marker>
+    <style>
+      text{font-family:Arial,sans-serif;fill:#eaf2f6;font-size:18px}
+      .tag{font-size:14px;letter-spacing:2px;fill:#75e4ed;font-weight:bold}
+      .note{fill:#afc0d0;font-size:17px}.label{text-anchor:middle;font-size:15px}
+      .head{font-size:26px;font-weight:bold}.id{fill:#101621;text-anchor:middle;font-size:17px;font-weight:bold}
+      .wood{fill:#49362f;stroke:#dc9b65;stroke-width:2}
+    </style>
+  </defs>
+  <rect width="1280" height="860" fill="#0b121e"/>
+  <text x="62" y="53" class="tag">AFTER HOURS   /   APARTEMEN 047</text>
+  <text x="60" y="109" style="font-size:44px;font-weight:bold">Satu ruang, tiga sudut pandang</text>
+  <text x="1210" y="104" text-anchor="end" class="tag">02   /   DENAH KONSEP</text>
+  <path stroke="#37495a" d="M60 138H1220M790 177V800"/>
+  <g transform="translate(110 225)">
+    <rect width="600" height="500" fill="url(#floor)"/>
+    <rect x="48" width="504" height="175" fill="url(#glass)"/>
+    <path d="M0 500V0H600" stroke="#92a6b9" stroke-width="10" fill="none"/>
+    <path d="M600 0V500H0" stroke="#8194aa" stroke-dasharray="7 8" stroke-width="2" fill="none"/>
+    <path d="M48 0H552" stroke="#62edff" stroke-width="8"/>
+    <path d="M48 -8V8M216 -8V8M384 -8V8M552 -8V8" stroke="#0b121e" stroke-width="6"/>
+    <text x="300" y="-22" class="tag" text-anchor="middle">JENDELA PANORAMA   /   5,04 m</text>
+    <path d="M0 -41V-53H600V-41M-21 0H-33V500H-21" fill="none" stroke="#718499"/>
+    <text x="300" y="-48" class="label" style="stroke:#0b121e;stroke-width:9;paint-order:stroke">6 m</text>
+    <text transform="translate(-43 250) rotate(-90)" class="label">5 m</text>
+    <rect x="30" y="130" width="221" height="270" rx="9" fill="#243342" stroke="#455665"/>
+    <g fill="#465064" stroke="#8495ab" stroke-width="2">
+      <rect x="24" y="150" width="96" height="223" rx="14"/>
+      <rect x="46" y="166" width="68" height="93" rx="9"/>
+      <rect x="46" y="264" width="68" height="93" rx="9"/>
+    </g>
+    <text transform="translate(80 262) rotate(-90)" class="label">Sofa</text>
+    <rect x="162" y="211" width="57" height="102" rx="22" class="wood"/>
+    <text transform="translate(195 262) rotate(-90)" class="label">Meja</text>
+    <circle cx="75" cy="92" r="89" fill="url(#lamp)"/><circle cx="75" cy="92" r="17" fill="#ffca80"/>
+    <text x="106" y="98" class="note">Lampu baca</text>
+    <rect x="10" y="418" width="143" height="40" rx="4" class="wood"/>
+    <text x="82" y="443" class="label">Rak buku</text>
+    <rect x="310" y="35" width="245" height="83" rx="5" class="wood"/>
+    <circle cx="334" cy="60" r="72" fill="url(#lamp)"/><circle cx="334" cy="60" r="10" fill="#ffcd89"/>
+    <path d="M373 58H463M470 58L513 68" stroke="#90f3ff" stroke-width="7"/>
+    <rect x="390" y="80" width="58" height="17" rx="3" fill="#1a2331"/>
+    <rect x="521" y="46" width="25" height="56" rx="3" fill="#121928" stroke="#ff809b"/>
+    <text x="431" y="28" class="label">Meja kerja</text>
+    <g transform="translate(455 176) rotate(-12)">
+      <rect x="-32" y="-31" width="64" height="62" rx="16" fill="#35475b" stroke="#889db1"/>
+      <rect x="-36" y="21" width="72" height="13" rx="5" fill="#8290a5"/>
+    </g>
+    <text x="458" y="240" class="label">Kursi</text>
+    <rect x="497" y="324" width="77" height="141" rx="5" class="wood"/>
+    <text transform="translate(541 395) rotate(-90)" class="label">Meja elektronik</text>
+    <path d="M427 562Q280 482 299 333Q313 240 378 151" stroke="#ff809b" stroke-width="3" stroke-dasharray="8 7" fill="none" marker-end="url(#arrow)"/>
+    <path d="M378 151L418 65" stroke="#70ecff" stroke-width="2" stroke-dasharray="4 5"/>
+    <g fill="#ff809b"><circle cx="427" cy="562" r="18"/><circle cx="299" cy="333" r="18"/><circle cx="378" cy="151" r="18"/></g>
+    <g class="id"><text x="427" y="568" class="id">A</text><text x="299" y="339" class="id">B</text><text x="378" y="157" class="id">C</text></g>
+    <text x="5" y="535" class="note">Sisi depan terbuka untuk kamera</text>
+    <text x="5" y="577" class="tag">1 KOTAK = 0,5 m</text>
+  </g>
+  <g transform="translate(830 204)">
+    <text class="tag">STUDIO   /   30 m²   /   TINGGI 3 m</text>
+    <text y="64" class="head">A   Diorama</text>
+    <text y="98" class="note">Dari kanan depan, menunduk 32°.</text>
+    <text y="125" class="note">Atap dan dua sisi disembunyikan.</text>
+    <text y="152" class="note">Seluruh unit terlihat dalam satu frame.</text>
+    <text y="220" class="head">B   Di dalam ruangan</text>
+    <text y="254" class="note">Tinggi kamera 1,55 m. Sofa di kiri,</text>
+    <text y="281" class="note">monitor di kanan, cahaya kota masuk</text>
+    <text y="308" class="note">melalui kaca di belakang meja.</text>
+    <text y="376" class="head">C   Detail meja</text>
+    <text y="410" class="note">Tinggi kamera 1,24 m. Mendekat dari</text>
+    <text y="437" class="note">kiri kursi hingga layar menjadi fokus.</text>
+    <text y="464" class="note">Kembali mengikuti urutan C → B → A.</text>
+    <path d="M0 505H380" stroke="#37495a"/>
+    <text y="542" class="tag">BATAS RUANG</text>
+    <text y="576" class="note">Kota hanya latar di balik kaca.</text>
+    <text y="603" class="note">A menandai arah masuk, bukan jarak.</text>
+  </g>
+</svg>

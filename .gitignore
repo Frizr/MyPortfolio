@@ -4,3 +4,8 @@ dist/
 .edge-headless/
 *.log
 *.tsbuildinfo
+
+# Third-party music, lyrics and trailer clips: local only.
+after-hours/*.mp3
+after-hours/lyrics.json
+after-hours/tv-*.mp4

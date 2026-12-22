@@ -1,0 +1,500 @@
+import {PerspectiveCamera, Vector3, Matrix4, Raycaster, MathUtils, Sprite, CanvasTexture, SRGBColorSpace, BoxGeometry, Mesh, MeshStandardMaterial} from 'three'
+import {scene,renderer,monitors,glass,animateRoom,cycleLamp,television,radio,broadcast,highlight,showClip,toggleFridge,interior,chair,paint} from './room.js'
+
+export function start(viewer, go, fallback, sound, reveal, followLine) {
+  const canvas = renderer.domElement
+  const cam = new PerspectiveCamera(27,1,.025,150)
+  const ray = new Raycaster()
+  const reduced = matchMedia('(prefers-reduced-motion: reduce)')
+  const clamp = MathUtils.clamp
+  const seat={yaw:.04,tilt:.095,zoom:1}
+  const defaults = [
+    {yaw:.14, tilt:.43, zoom:1},
+    {yaw:0, tilt:.10, zoom:1},
+    seat,
+    {yaw:0, tilt:0, zoom:1},
+    {yaw:1.04,tilt:.32,zoom:1},
+    seat
+  ]
+  const views=defaults.map(v=>({...v,x:0,y:0}))
+  let level = 0, frame = 0, active = true
+  const pointers = new Map()
+  // The cutaway needs its ceiling and side wall only once the camera is inside.
+  const shell=[...television,...interior]
+  function trim(x,y,z,w,h,d,color=0x252838,emissive=0) {
+    const part=new Mesh(new BoxGeometry(w,h,d),emissive?new MeshStandardMaterial({color,emissive}):paint(color))
+    part.position.set(x,y,z)
+    scene.add(part)
+    shell.push(part)
+  }
+  trim(0,3.08,0,6.2,.12,5.2)
+  trim(3.05,1.5,0,.1,3.1,5.2)
+  trim(0,1.5,2.57,6.2,3.1,.12)
+  trim(.2,1.14,2.48,1.45,2.28,.05,0x121b2d)
+  trim(.2,2.32,2.44,1.48,.035,.04,0,0xff9044)
+  for(const x of [-.55,.95])trim(x,1.14,2.43,.045,2.28,.055,0x636371)
+  trim(.2,1.14,2.43,.018,2.28,.04)
+  for(let i=0;i<6;i++){
+    trim(0,2.985,-2.2+i*.8,6,.09,.06,0x141723)
+    trim(2.96,1.5,-2.2+i*.8,.08,3,.065,0x141723)
+  }
+  trim(0,2.928,-2.2,5.7,.02,.03,0,0x60dfff)
+  trim(2.92,1.5,-2.17,.02,2.85,.03,0,0x60dfff)
+  const screen=document.createElement('canvas')
+  screen.width=1400;screen.height=700
+  const texture=new CanvasTexture(screen)
+  texture.colorSpace=SRGBColorSpace
+  monitors[0].material.map=texture
+  const desk=document.getElementById('portfolio')
+  const portrait=desk.querySelector('figure img')
+  function wallpaper(){
+    const c=screen.getContext('2d')
+    c.fillStyle='#0a0e15';c.fillRect(0,0,1400,700)
+    c.save();c.beginPath();c.moveTo(1000,0);c.lineTo(1400,0);c.lineTo(1400,700);c.lineTo(880,700);c.clip()
+    if(portrait.naturalWidth)c.drawImage(portrait,860,-10,540,717)
+    c.restore()
+    c.fillStyle='#f3f7f8';c.font='italic 900 118px "DM Sans Variable",Arial'
+    c.fillText('Afrizal Rizky',70,270,800)
+    c.fillStyle='#36e3f0';c.fillText('Setyawan',70,385)
+    c.font='700 40px "DM Sans Variable",Arial';c.fillText('Full-stack developer',74,462)
+    c.fillStyle='#fcee0a';c.beginPath();c.moveTo(74,520);c.lineTo(338,520);c.lineTo(338,582);c.lineTo(316,604);c.lineTo(74,604);c.fill()
+    c.fillStyle='#07080b';c.font='800 40px "DM Sans Variable",Arial';c.fillText('Portfolio',108,576)
+    texture.needsUpdate=true
+  }
+  wallpaper()
+  document.fonts.load('italic 900 100px "DM Sans Variable"').then(()=>{wallpaper();if(reduced.matches)render()})
+  portrait.onload=()=>{wallpaper();if(reduced.matches)render()}
+  function screensVisible(){
+    return monitors.every(panel=>{
+      const {width,height}=panel.geometry.parameters
+      return [-1,1].every(x=>[-1,1].every(y=>{
+        const p=panel.localToWorld(new Vector3(x*width/2,y*height/2,0)).project(cam)
+        return Math.abs(p.x)<1 && Math.abs(p.y)<1 && Math.abs(p.z)<1
+      }))
+    })
+  }
+  const lyrics=document.getElementById('lyrics')
+  function projectPanel(screen,width,height){
+    const {width:w,height:h}=screen.geometry.parameters
+    // Project the interactive DOM through the same lens as the physical display.
+    const matrix=new Matrix4().makeScale(innerWidth/2,-innerHeight/2,1).setPosition(innerWidth/2,innerHeight/2,0)
+      .multiply(cam.projectionMatrix).multiply(cam.matrixWorldInverse).multiply(screen.matrixWorld)
+      .multiply(new Matrix4().makeScale(w/width,-h/height,1).setPosition(-w/2,h/2,0))
+    matrix.multiplyScalar(1/matrix.elements[15])
+    return `matrix3d(${matrix.elements.join(',')})`
+  }
+  function placeLyrics(){
+    const visible=!frame && (level===2||level===5) && monitors[1].position.clone().project(cam).z<1 &&
+      Math.abs(views[level].yaw)<.96 && Math.abs(views[level].tilt)<.58
+    const opening=visible && lyrics.hidden
+    lyrics.hidden=!visible
+    if(!visible)return
+    lyrics.style.transformOrigin='0 0'
+    lyrics.style.transform=projectPanel(monitors[1],400,687)
+    if(opening)followLine()
+  }
+  function placeDesk(){
+    if(level!==2)return
+    const screen=monitors[0]
+    const {width:w,height:h}=screen.geometry.parameters
+    const width=Math.max(540,Math.round(w*innerHeight*cam.projectionMatrix.elements[5]/(2*cam.position.distanceTo(screen.position))))
+    const height=Math.round(width*h/w)
+    desk.classList.remove('standalone')
+    desk.classList.toggle('below',cam.aspect<.95)
+    Object.assign(desk.style,{left:'0',top:'0',width:`${width}px`,height:`${height}px`,transformOrigin:'0 0',transform:projectPanel(screen,width,height)})
+    reveal()
+  }
+  const pickables = scene.children.filter(o => !(o instanceof Sprite) && (!o.material?.transparent || o.userData.page || o.userData.pickable))
+  renderer.shadowMap.autoUpdate = false
+  renderer.shadowMap.needsUpdate = true
+  canvas.tabIndex = 0
+
+  const goals=views.map(v=>({...v}))
+  const cameraKeys=['yaw','tilt','zoom','x','y']
+  let hoverX=0,hoverY=0,anchorX=.5,anchorY=.5
+  const speed={yaw:0,tilt:0,zoom:0,x:0,y:0}
+  function brake(){for(const key of cameraKeys)speed[key]=0}
+  function pose(i) {
+    const {yaw,tilt,zoom,x,y} = views[i]
+    const direction = new Vector3().setFromSphericalCoords(1, Math.PI/2-tilt, yaw)
+    if (i === 0) {
+      const target = new Vector3(x*Math.cos(yaw),.91+y,-x*Math.sin(yaw))
+      const distance = Math.max(18.8, 21.5 / cam.aspect)
+      return {eye:direction.multiplyScalar(distance).add(target),target,fov:27/zoom}
+    }
+    if(i===5 || i===2){
+      const eye=new Vector3(1.36+x,1.36+y,-.84)
+      const span=Math.max(.55,.91/cam.aspect)
+      const towardTV=MathUtils.smoothstep(-yaw,.86,1.81)
+      direction.setFromSphericalCoords(1,Math.PI/2-tilt+.21*towardTV,yaw)
+      return {eye,target:eye.clone().sub(direction),fov:2*Math.atan(span/zoom)*180/Math.PI,offset:cam.aspect<.95?.22*(1-towardTV):0}
+    }
+    if (i === 1 || i===4) {
+      const eye = i===4?new Vector3(.32+x,1.39+y,1.39):new Vector3(x,1.55+y,2.05)
+      return {eye,target:eye.clone().addScaledVector(direction,-4),fov:Math.min(85,64/Math.min(1,cam.aspect))/zoom}
+    }
+    const eye=new Vector3(-.56+x,1.68+y,-1.05)
+    return {eye,target:eye.clone().sub(direction),fov:Math.min(92,73/Math.min(1,cam.aspect))/zoom}
+  }
+  let current,compiled=false
+  function render(){
+    // Drawing before the shaders are linked would freeze the page, loader included, for seconds.
+    if(!compiled){cam.updateMatrixWorld();return}
+    const t=reduced.matches?0:performance.now()/1000
+    const local=cam.worldToLocal(radio.position.clone())
+    const distance=local.length()
+    const bins=sound(distance,local.x/Math.max(.1,distance))
+    const signal=bins?Math.min(1,(bins[1]+bins[2]+bins[3])/620):0
+    animateRoom(t,reduced.matches?0:signal)
+    renderer.render(scene,cam)
+  }
+  function draw({eye,target,fov,offset=0}) {
+    current={eye,target,fov,offset}
+    const inside=Math.abs(eye.z)<2.51 && eye.y<2.92 && Math.abs(eye.x)<2.92
+    shell.forEach(part=>part.visible=inside)
+    const seated=Math.abs(eye.x-1.41)<.48 && Math.abs(eye.z+.5)<.62 && eye.y<1.75
+    chair.forEach(part=>part.visible=!seated)
+    glass.material.uniforms.offset.value.set(clamp(-eye.x*.019,-.041,.041),clamp(-.018*(eye.y-1.68),-.04,.04))
+    cam.position.copy(eye)
+    cam.lookAt(target)
+    cam.fov=fov
+    cam.setViewOffset(innerWidth,innerHeight,0,innerHeight*offset,innerWidth,innerHeight)
+    render()
+    placeLyrics()
+  }
+  let timer,last=0,lastInput=0
+  let hoverEvent
+  function hover(e){
+    const hitObject=hit(e)
+    const obj=hitObject?.object
+    highlight(level?(isScreen(obj)?'monitor':obj?.userData.action):obj?.userData.page)
+    if(obj===glass && level)glass.material.uniforms.finger.value.copy(hitObject.uv)
+    else glass.material.uniforms.finger.value.set(-1,-1)
+    canvas.style.cursor=(!level && obj) || isScreen(obj) || obj===glass || obj?.userData.action?'pointer':'grab'
+  }
+  function settle(){
+    Object.assign(views[level],goals[level])
+    draw(pose(level))
+    // A drag already drew this frame; keep the ambient loop from drawing it again.
+    last=performance.now()
+  }
+  function ambient() {
+    cancelAnimationFrame(timer)
+    if(!active || document.hidden)return
+    if(reduced.matches){hoverX=hoverY=0;settle();return}
+    lastInput=performance.now()
+    function update(now){
+      const dt=clamp((now-lastInput)/1000,0,.065)
+      lastInput=now
+      if(!frame){
+        if(hoverEvent){hover(hoverEvent);hoverEvent=null}
+        const view=views[level],goal=goals[level]
+        let moving=false
+        for(const key of cameraKeys){
+          const target=goal[key]+(key==='yaw'?hoverX:key==='tilt'?hoverY:0)
+          const delta=view[key]-target
+          if(Math.abs(delta)<.00005 && Math.abs(speed[key])<.0005)continue
+          // Critically damped spring: identical response at different refresh rates.
+          const rate=key==='zoom'?14:11
+          const decay=Math.exp(-rate*dt)
+          const slope=speed[key]+rate*delta
+          view[key]=target+(delta+slope*dt)*decay
+          speed[key]=(speed[key]-rate*slope*dt)*decay
+          moving=true
+        }
+        if(moving)draw(pose(level))
+        else if(now-last>=33)render()
+        else {timer=requestAnimationFrame(update);return}
+        last=now
+      }
+      timer=requestAnimationFrame(update)
+    }
+    timer=requestAnimationFrame(update)
+  }
+  function resize() {
+    cancelAnimationFrame(frame)
+    frame = 0
+    cam.aspect=innerWidth/innerHeight
+    renderer.setPixelRatio(Math.min(1.65,devicePixelRatio,Math.sqrt(1800000/(innerWidth*innerHeight))))
+    renderer.setSize(innerWidth,innerHeight,false)
+    draw(pose(level))
+    placeDesk()
+  }
+  function move(to,slow) {
+    if (!active) return
+    brake()
+    cancelAnimationFrame(frame)
+    pointers.clear()
+    hoverX=hoverY=0
+    hoverEvent=null
+    glass.material.uniforms.finger.value.set(-1,-1)
+    anchorX=anchorY=.5
+    const sameSeat=(level===5 && to===2 && screensVisible()) || (level===2 && to===5 && screensVisible())
+    if(level!==to)Object.assign(goals[level],views[level])
+    if(to===2)Object.assign(goals[2],sameSeat?views[5]:{...seat,x:0,y:0})
+    if(sameSeat && to===5)Object.assign(goals[5],views[2])
+    Object.assign(views[to],goals[to])
+    highlight('')
+    const from=current
+    const monitorTrip=level===2 || to===2
+    level=to
+    const end=pose(to)
+    if(reduced.matches || sameSeat){
+      frame=0
+      draw(end)
+      placeDesk()
+      return
+    }
+    const startTime=performance.now()
+    const outside=from.eye.length()>6 || end.eye.length()>6
+    const initial=cam.quaternion.clone()
+    const final=cam.clone()
+    final.position.copy(end.eye)
+    final.lookAt(end.target)
+    const entering=from.eye.length()>6
+    const outer=entering?from:end,inner=entering?end:from
+    const orbit=outer.eye.clone().sub(outer.target)
+    const angle=Math.atan2(orbit.x,orbit.z)
+    const pitch=Math.asin(orbit.y/orbit.length())
+    const viaFront=outside && Math.abs(angle)>.92
+    const sameOrbit=entering && end.eye.length()>6
+    const endOrbit=end.eye.clone().sub(end.target)
+    const turnDelta=Math.atan2(endOrbit.x,endOrbit.z)-angle
+    const shortest=Math.atan2(Math.sin(turnDelta),Math.cos(turnDelta))
+    const doorway=new Vector3(0,1.58,2.06)
+    const doorwayTarget=new Vector3(0,1.18,-1.93)
+    const duration=slow?2600:outside&&!sameOrbit?(monitorTrip?3650:2250)+(viaFront?850:0):monitorTrip?1550:1250
+    function tick(now) {
+      const t=reduced.matches ? 1 : clamp((now-startTime)/duration,0,1)
+      if(t===1){
+        frame=0
+        draw(end)
+        placeDesk()
+        return
+      }
+      const k=t*t*(3-2*t)
+      const eye=from.eye.clone().lerp(end.eye,k)
+      const target=from.target.clone().lerp(end.target,k)
+      if(sameOrbit){
+        const elevation=MathUtils.lerp(pitch,Math.asin(endOrbit.y/endOrbit.length()),k)
+        eye.setFromSphericalCoords(MathUtils.lerp(orbit.length(),endOrbit.length(),k),Math.PI/2-elevation,angle+shortest*k).add(target)
+        draw({eye,target,fov:MathUtils.lerp(from.fov,end.fov,k)})
+      }else if(outside){
+        // Pass the doorway at room FOV before approaching the screen.
+        const p=entering?t:1-t
+        const turnEnd=viaFront?.38:.58
+        const turn=MathUtils.smoothstep(p,0,turnEnd)
+        const approach=MathUtils.smoothstep(p,viaFront?.16:0,monitorTrip?.66:.95)
+        const focus=MathUtils.smoothstep(p,monitorTrip?.49:.42,1)
+        const radius=orbit.length()**(1-approach)*doorway.distanceTo(doorwayTarget)**approach
+        const pivot=outer.target.clone().lerp(doorwayTarget,approach)
+        eye.setFromSphericalCoords(radius,Math.PI/2-MathUtils.lerp(pitch,.1,turn),angle*(1-turn)).add(pivot)
+        eye.lerp(inner.eye,focus)
+        if(monitorTrip)eye.x-=.27*Math.sin(Math.PI*focus)
+        const facing=entering?final.quaternion:initial
+        cam.position.copy(eye)
+        cam.lookAt(pivot)
+        target.set(0,0,-1).applyQuaternion(cam.quaternion.slerp(facing,focus)).add(eye)
+        const roomFov=Math.min(85,64/Math.min(1,cam.aspect))
+        draw({eye,target,fov:MathUtils.lerp(MathUtils.lerp(outer.fov,roomFov,approach),inner.fov,focus),offset:(inner.offset||0)*focus})
+      }else{
+        eye.y+=Math.sin(k*Math.PI)*(Math.max(from.eye.x,end.eye.x)>1.6?.55:.14)
+        target.set(0,0,-1).applyQuaternion(initial.clone().slerp(final.quaternion,k)).add(eye)
+        draw({eye,target,fov:MathUtils.lerp(from.fov,end.fov,k),offset:MathUtils.lerp(from.offset,end.offset||0,k)})
+      }
+      frame=requestAnimationFrame(tick)
+    }
+    frame=requestAnimationFrame(tick)
+  }
+  function adjust(dx,dy,scale=1) {
+    if (frame || level===2) return
+    const v=goals[level]
+    // Inside, tie the turn to the lens so the view travels a fixed share of the drag at any zoom.
+    const small=canvas.clientWidth<700
+    const turn=level===0
+      ?1.2/clamp(canvas.clientWidth,500,1120)/v.zoom
+      :(small?1:.7)*2*Math.tan(cam.fov*Math.PI/360)/canvas.clientHeight
+    v.yaw-=dx*turn
+    if(level===3)v.yaw=clamp(v.yaw,-1.16,1.16)
+    if(level===5)v.yaw=clamp(v.yaw,-1.81,1.22)
+    v.tilt=clamp(v.tilt+dy*turn,level===0?.08:level===3?-.76:-1.38,level===3?.8:1.38)
+    if(level===5)v.tilt=clamp(v.tilt,-.45,.63)
+    v.zoom=clamp(v.zoom*scale,.85,level===0?3.8:2.4)
+    if(reduced.matches || pointers.size)settle()
+  }
+  function pan(dx,dy){
+    if(frame||level===2||level===5)return
+    const v=goals[level]
+    const factor=(level===0?4:1.25)/canvas.clientHeight/v.zoom
+    const limit=[2.3,1.32,.28,.42,.71,.24][level]
+    v.x=clamp(v.x-dx*factor,-limit,limit)
+    v.y=clamp(v.y+dy*factor,-Math.min(limit,.65),Math.min(limit,.65))
+    if(reduced.matches || pointers.size)settle()
+  }
+  function reset(){
+    Object.assign(goals[level],defaults[level],{x:0,y:0})
+    move(level)
+  }
+  function hit(e) {
+    const rect=canvas.getBoundingClientRect()
+    ray.setFromCamera({x:2*(e.clientX-rect.left)/rect.width-1,y:1-2*(e.clientY-rect.top)/rect.height},cam)
+    return ray.intersectObjects(pickables.filter(o=>o.visible),true)[0]
+  }
+  function isScreen(obj) {
+    return monitors.includes(obj) || obj?.name==='screen' || obj?.name==='case'
+  }
+  function beginPointer(e,button){
+    if(frame || ![0,2].includes(button))return
+    if(!pointers.size){
+      brake()
+      Object.assign(goals[level],views[level])
+      hoverX=hoverY=0
+    }
+    canvas.setPointerCapture(e.pointerId)
+    pointers.set(e.pointerId,{x:e.clientX,y:e.clientY,moved:false,pan:button===2})
+    if(pointers.size>1) pointers.forEach(p=>p.moved=true)
+  }
+  canvas.onpointerdown=e=>beginPointer(e,e.button)
+  canvas.onpointermove=e=>{
+    const p=pointers.get(e.pointerId)
+    if(!p) {
+      if(!frame && e.pointerType==='mouse'){
+        if(level===0 && !reduced.matches){
+          const v=goals[level]
+          hoverX=(anchorX-e.clientX/innerWidth)*.22/v.zoom
+          hoverY=clamp((e.clientY/innerHeight-anchorY)*.085/v.zoom,.08-v.tilt,1.38-v.tilt)
+        }
+        if(reduced.matches)hover(e)
+        else hoverEvent=e
+      }
+      return
+    }
+    const dx=e.clientX-p.x,dy=e.clientY-p.y
+    if(!p.moved && Math.hypot(dx,dy)<5) return
+    if(level===2 && !p.moved && pointers.size===1 && !p.pan){
+      go(5)
+      pointers.set(e.pointerId,p)
+    }
+    p.moved=true
+    const other=[...pointers.values()].find(q=>q!==p)
+    if(other){
+      adjust(0,0,Math.hypot(e.clientX-other.x,e.clientY-other.y)/Math.max(1,Math.hypot(p.x-other.x,p.y-other.y)))
+      pan(dx/2,dy/2)
+    }
+    else if(p.pan)pan(dx,dy)
+    else adjust(dx,dy)
+    p.x=e.clientX;p.y=e.clientY
+  }
+  let tap=false
+  canvas.onpointerup=e=>{
+    const p=pointers.get(e.pointerId)
+    pointers.delete(e.pointerId)
+    tap=!!p && !p.pan && !p.moved && !frame
+    anchorX=e.clientX/innerWidth
+    anchorY=e.clientY/innerHeight
+  }
+  canvas.onclick=e=>{
+    if(!tap || frame)return
+    tap=false
+    const intersection=hit(e)
+    const obj=intersection?.object
+    if(!level){if(obj)go(obj.userData.page||1);return}
+    if(obj?.userData.action==='lamp')go(6)
+    else if(obj?.userData.action==='radio')go('radio')
+    else if(obj?.userData.action==='tv')go('channel')
+    else if(obj?.userData.action==='fridge'){toggleFridge(reduced.matches);render()}
+    else if(obj?.userData.action==='sofa')go(4)
+    else if(obj?.userData.action==='desk')go(5)
+    else if(obj===monitors[1])go('radio')
+    else if(isScreen(obj))go(2)
+    else if(obj===glass && level!==3)go(3)
+    else if(level===2 || level===3)go(1)
+  }
+  canvas.onlostpointercapture=e=>pointers.delete(e.pointerId)
+  // Keep sideways drags continuous when a turn starts over the lyric text.
+  let gesture
+  lyrics.onpointerdown=e=>{
+    if(e.button!==0)return
+    gesture={id:e.pointerId,x:e.clientX,y:e.clientY}
+    e.target.setPointerCapture(e.pointerId)
+  }
+  lyrics.onpointermove=e=>{
+    if(!gesture || gesture.id!==e.pointerId || !(e.buttons&1))return
+    const dx=e.clientX-gesture.x,dy=e.clientY-gesture.y
+    if(!gesture.scroll && Math.hypot(dx,dy)<6)return
+    if(!gesture.scroll && Math.abs(dx)>Math.abs(dy)){
+      beginPointer(e,0)
+      const p=pointers.get(e.pointerId)
+      if(p){
+        p.x=gesture.x;p.y=gesture.y
+        canvas.onpointermove(e)
+      }
+      gesture=null
+    }else if(e.pointerType==='mouse'){
+      const list=document.getElementById('lines')
+      if(!gesture.scroll)list.setPointerCapture(e.pointerId)
+      gesture.scroll=true
+      list.scrollTop-=dy*list.clientHeight/list.getBoundingClientRect().height
+      gesture.y=e.clientY
+    }
+  }
+  lyrics.onpointerup=lyrics.onpointercancel=()=>{gesture=null}
+  canvas.onpointerleave=()=>{
+    hoverEvent=null
+    highlight('')
+    glass.material.uniforms.finger.value.set(-1,-1)
+  }
+  canvas.oncontextmenu=e=>e.preventDefault()
+  canvas.onwheel=e=>{e.preventDefault();adjust(0,0,Math.exp(-clamp(e.deltaY,-180,180)*.00055))}
+  canvas.onkeydown=e=>{
+    const keys={ArrowLeft:[-34,0],ArrowRight:[34,0],ArrowUp:[0,-34],ArrowDown:[0,34],'+':[0,0,1.1],'-':[0,0,.9]}
+    if(Object.hasOwn(keys,e.key)){e.preventDefault();(e.shiftKey && e.key.startsWith('Arrow')?pan:adjust)(...keys[e.key])}
+    if(e.key.toLowerCase()==='r')reset()
+    if(e.key==='Enter' && !frame)go(level===5?2:level>=2?1:level+1)
+    if(level && level!==2 && /^[1-4]$/.test(e.key))go([1,4,5,3][Number(e.key)-1])
+    if(level && e.key.toLowerCase()==='f'){toggleFridge(reduced.matches);render()}
+  }
+  canvas.addEventListener('webglcontextlost',()=>{
+    active=false
+    cancelAnimationFrame(timer)
+    document.removeEventListener('visibilitychange',ambient)
+    reduced.removeEventListener('change',ambient)
+    cancelAnimationFrame(frame)
+    removeEventListener('resize',resize)
+    fallback(new Error('WebGL context lost'))
+  },{once:true})
+  for(const video of document.querySelectorAll('video')){
+    let callback
+    video.onplaying=()=>{
+    showClip(video)
+    function refresh(){
+      if(!active || video.paused)return
+      if(reduced.matches && !document.hidden && !frame)render()
+      callback=video.requestVideoFrameCallback(refresh)
+    }
+    if(callback)video.cancelVideoFrameCallback(callback)
+    if(video.requestVideoFrameCallback)refresh()
+    }
+  }
+  // Compile every material in parallel, including the parts only seen indoors, then draw once.
+  const ready=renderer.compileAsync(scene,cam).catch(console.error).then(()=>{
+    compiled=true
+    if(active)draw(current)
+  })
+  resize()
+  viewer.replaceChildren(canvas)
+  addEventListener('resize',resize)
+  document.addEventListener('visibilitychange',ambient)
+  reduced.addEventListener('change',ambient)
+  ambient()
+  // The loader lifts on a high, wide angle and settles into the diorama.
+  function intro(){
+    if(!reduced.matches){
+      Object.assign(views[0],{yaw:-.62,tilt:.78,zoom:.62})
+      draw(pose(0))
+    }
+    Object.assign(goals[0],defaults[0],{x:0,y:0})
+    move(0,true)
+  }
+  return {move,intro,ready,resetRoom(){Object.assign(goals[1],defaults[1],{x:0,y:0})},caption(track,playing,lines,cue,head){broadcast(track,playing,lines,cue,reduced.matches,head);if(active && reduced.matches)render()},light(){const mode=cycleLamp();render();return mode}}
+}

@@ -1,0 +1,353 @@
+import {radioPlayer,onAir} from './radio.js'
+import {skyline} from './scope.js'
+
+const $=id=>document.getElementById(id)
+const viewer=$('viewer'),poster=viewer.firstElementChild,desk=$('portfolio')
+const pages=[...desk.querySelectorAll('section')]
+const translations=[...document.querySelectorAll('[data-id]')].map(el=>[el,el.textContent])
+const names=['diorama','room','monitor','window','lounge','workspace']
+const text=(en,id)=>english?en:id
+let english=true,camera,stage=-1,origin=0,lamp=0,subtitles=true,failed=false
+let hintTimer,cvLang='en',shown
+const clock=new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Jakarta',hour:'2-digit',minute:'2-digit'})
+function localTime(){$('clock').textContent=clock.format(new Date())}
+localTime()
+setInterval(localTime,15000)
+const cv=import.meta.glob('./cv/*-ats.pdf',{eager:true,import:'default',query:'?url'})
+const previews=import.meta.glob('./cv/*.jpg',{eager:true,import:'default',query:'?url'})
+function downloads(){
+  const file=`Afrizal-Rizky-Setyawan-${cvLang}-ats.pdf`
+  for(const link of [$('ats'),$('save')]){
+    link.href=cv['./cv/'+file]
+    link.download=file
+  }
+  for(const button of document.querySelectorAll('[data-cv]'))button.setAttribute('aria-pressed',String(button.dataset.cv===cvLang))
+  $('cover').src=previews[`./cv/${cvLang}-1.jpg`]
+  if($('reader').open)previewCV()
+}
+function previewCV(){
+  const lang=cvLang
+  $('document').replaceChildren(...[1,2].map(n=>{
+    const zoom=document.createElement('button')
+    zoom.className='sheet'
+    zoom.ariaLabel=text(`Zoom page ${n}`,`Perbesar halaman ${n}`)
+    zoom.setAttribute('aria-pressed','false')
+    zoom.onclick=()=>{
+      const expanded=zoom.getAttribute('aria-pressed')==='true'
+      zoom.setAttribute('aria-pressed',String(!expanded))
+      zoom.ariaLabel=expanded?text(`Zoom page ${n}`,`Perbesar halaman ${n}`):text(`Fit page ${n}`,`Perkecil halaman ${n}`)
+    }
+    const img=new Image()
+    img.src=previews[`./cv/${lang}-${n}.jpg`]
+    img.alt=`CV ${lang.toUpperCase()} · ${n}/2`
+    zoom.append(img)
+    return zoom
+  }))
+  $('document').scrollTop=0
+}
+$('preview').onclick=()=>{
+  $('reader').showModal()
+  previewCV()
+}
+$('shut').onclick=()=>$('reader').close()
+$('reader').onclick=e=>{if(e.target===$('reader'))$('reader').close()}
+for(const button of document.querySelectorAll('[data-cv]'))button.onclick=()=>{cvLang=button.dataset.cv;downloads()}
+downloads()
+function hint(message,delay=3400){
+  clearTimeout(hintTimer)
+  $('hint').hidden=!message
+  $('hint').textContent=message
+  if(delay)hintTimer=setTimeout(()=>$('hint').hidden=true,delay)
+}
+const list=$('lines')
+let song,activeLine,followTimer
+function followLine(){
+  if(!activeLine||$('lyrics').hidden)return
+  list.scrollTo({top:activeLine.offsetTop-list.offsetTop+(activeLine.offsetHeight-list.clientHeight)/2,
+    behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth'})
+}
+function browseLines(){
+  clearTimeout(followTimer)
+  followTimer=setTimeout(()=>{followTimer=null;followLine()},5000)
+}
+for(const event of ['wheel','touchmove','keydown'])list.addEventListener(event,browseLines,{passive:true})
+list.addEventListener('pointermove',e=>{if(e.buttons&1)browseLines()})
+$('tuner').onclick=()=>dashboard('player')
+function renderLines(track,lines,cue){
+  if(song!==lines){
+    song=lines
+    clearTimeout(followTimer)
+    followTimer=null
+    $('tuner').querySelector('strong').textContent=track.split(' · ')[0]
+    $('lyrics').style.setProperty('--cover',track.startsWith('Watson')?'#a34432':'#485897')
+    list.replaceChildren()
+    list.scrollTop=0
+    lines.forEach(([time,line],i)=>{
+      if(!line)return
+      const button=document.createElement('button')
+      button.textContent=line
+      button.dataset.cue=i
+      button.onclick=()=>{
+        clearTimeout(followTimer)
+        followTimer=null
+        radio.seek(time)
+      }
+      list.append(button)
+    })
+  }
+  activeLine?.removeAttribute('aria-current')
+  activeLine=list.querySelector(`[data-cue="${cue}"]`)
+  activeLine?.setAttribute('aria-current','true')
+  if(!followTimer)followLine()
+}
+const radio=radioPlayer((track,playing,lines,cue)=>{
+  renderLines(track,lines,cue)
+  const line=lines[cue]?.[1]||''
+  const [title,artist]=track.split(' · ')
+  $('track').textContent=title
+  $('artist').textContent=artist
+  $('music').firstElementChild.textContent=title
+  $('music').lastElementChild.textContent=artist
+  desk.dataset.song=title.startsWith('Watson')?'watson':'love'
+  desk.classList.toggle('playing',playing)
+  for(const id of ['watson','love'])$(id).toggleAttribute('data-on',id===desk.dataset.song)
+  for(const id of ['mute','play'])$(id).ariaLabel=playing?text('Pause radio','Jeda radio'):text('Play radio','Putar radio')
+  $('previous').ariaLabel=text('Previous song','Lagu sebelumnya')
+  $('next').ariaLabel=text('Next song','Lagu berikutnya')
+  $('seek').ariaLabel=text('Song position','Posisi lagu')
+  scope()
+  $('radioLine').textContent=line
+  const span=document.createElement('span')
+  span.textContent=line
+  $('lyric').replaceChildren(span)
+  $('lyric').hidden=!subtitles||!line
+  camera?.caption(track,playing,lines,cue)
+},error=>{$('error').textContent=error?text('Playback stopped. Press play to retry.','Pemutaran terhenti. Tekan putar untuk mencoba lagi.'):''},(time,length)=>{
+  // Four updates a second are plenty; styles must not be recalculated every frame.
+  if(shown===(shown=Math.floor(time*4)+length*1e5+!$('player').hidden*.5))return
+  desk.style.setProperty('--played',Math.min(1,time/length))
+  if($('player').hidden)return
+  const clock=s=>`${Math.floor(s/60)}:${String(Math.floor(s%60)).padStart(2,'0')}`
+  $('elapsed').textContent=clock(time)
+  $('length').textContent=clock(length)
+  $('seek').max=Math.floor(length)
+  $('seek').value=time
+  $('seek').setAttribute('aria-valuetext',`${clock(time)} / ${clock(length)}`)
+})
+// Draw only while the player is on screen and the towers still have light to lose.
+let scopeFrame,scopeLast=0
+function scope(now=performance.now()){
+  cancelAnimationFrame(scopeFrame)
+  if($('player').hidden||desk.hidden)return
+  const still=matchMedia('(prefers-reduced-motion: reduce)').matches
+  let more=true
+  if(still||now-scopeLast>=33){
+    scopeLast=now
+    more=skyline($('scope'),still?null:radio.levels(),getComputedStyle(desk).getPropertyValue('--tone'))||desk.classList.contains('playing')
+  }
+  if(more&&!still)scopeFrame=requestAnimationFrame(scope)
+}
+$('seek').oninput=e=>radio.scrub(e.target.valueAsNumber)
+$('play').onclick=radio.toggle
+$('previous').onclick=()=>radio.step(-1)
+$('next').onclick=()=>radio.step(1)
+function level(){$('volume').style.setProperty('--at',$('volume').value/$('volume').max)}
+$('volume').addEventListener('input',level)
+level()
+function soundLabel(){
+  const muted=$('audio').muted
+  $('sound').setAttribute('aria-pressed',String(muted))
+  $('sound').querySelector('span').textContent=muted?text('Unmute','Bunyikan'):text('Mute','Bisukan')
+}
+$('sound').onclick=()=>{$('audio').muted=!$('audio').muted}
+$('audio').onvolumechange=soundLabel
+function labels(){
+  soundLabel()
+  document.documentElement.lang=english?'en':'id'
+  for(const [el,en] of translations)el.textContent=english?en:el.dataset.id
+  $('lang').textContent=english?'ID':'EN'
+  $('lang').ariaLabel=english?'Bahasa Indonesia':'English'
+  $('volume').ariaLabel=text('Radio volume','Volume radio')
+  $('lamp').lastElementChild.textContent=text(['Bright','Dim','Off'],['Terang','Redup','Mati'])[lamp]
+  $('captions').lastElementChild.textContent=subtitles?text('On','Aktif'):text('Off','Mati')
+  const canvas=viewer.querySelector('canvas')
+  if(canvas)canvas.ariaLabel=text('Apartment 047. Enter to explore, P for portfolio, Esc to return.','Apartemen 047. Enter untuk masuk, P untuk profil, Esc untuk kembali.')
+  radio.refresh()
+}
+function select(id){
+  for(const section of pages)section.hidden=section.id!==id
+  for(const button of document.querySelectorAll('[data-page]')){
+    if(button.dataset.page===id)button.setAttribute('aria-current','page')
+    else button.removeAttribute('aria-current')
+  }
+  $('pages').scrollTop=0
+  desk.dataset.tab=id
+  if(id==='player')radio.refresh()
+}
+function reveal(){
+  if(stage!==2||!desk.hidden)return
+  desk.hidden=false
+  $('back').hidden=true
+  scope()
+  $('pages').focus({preventScroll:true})
+}
+function dashboard(id='bio'){
+  $('boot').hidden=true
+  select(id)
+  if(!desk.hidden)return
+  if(stage!==2)origin=Math.max(0,stage)
+  if(!camera||failed){
+    stage=2
+    desk.classList.add('standalone')
+    hint('')
+    reveal()
+  }else if(stage!==2)go('monitor')
+}
+function go(to){
+  if(['bio','work','contact'].includes(to))return dashboard(to)
+  if(to==='channel')return nextClip()
+  if(to==='radio')return dashboard(onAir?'player':'experience')
+  if(to===6 && camera){
+    lamp=camera.light()
+    labels()
+    return
+  }
+  if(to===2)return dashboard()
+  if(!camera||failed){
+    desk.hidden=true
+    stage=-1
+    return
+  }
+  desk.hidden=true
+  if(stage===0 && to!==0)radio.start()
+  stage=to==='monitor'?2:to
+  if(stage===0)currentVideo?.pause()
+  else if(!currentVideo)nextClip()
+  else if(currentVideo.paused)currentVideo.play().catch(()=>nextClip())
+  viewer.dataset.view=names[stage]
+  $('back').hidden=stage===0
+  viewer.querySelector('canvas').focus({preventScroll:true})
+  camera.move(stage)
+  radio.refresh()
+  hint(stage===1?text('Click the chair to sit · 1–4 change views','Klik kursi untuk duduk · 1–4 ganti sudut'):'')
+}
+function back(){
+  if(stage>0)go(stage===2?origin:stage>1?1:0)
+}
+for(const b of document.querySelectorAll('[data-page]'))b.onclick=()=>select(b.dataset.page)
+$('back').onclick=back
+$('exit').onclick=back
+$('lang').onclick=()=>{english=!english;labels()}
+$('mute').onclick=radio.toggle
+$('captions').onclick=()=>{subtitles=!subtitles;labels()}
+$('city').onclick=()=>go(3)
+$('channel').onclick=()=>nextClip()
+$('lounge').onclick=()=>go(4)
+$('deskView').onclick=()=>go(5)
+$('lamp').onclick=()=>go(6)
+$('enter').onclick=()=>go(0)
+$('reset').onclick=()=>{camera?.resetRoom();go(1)}
+document.addEventListener('keydown',e=>{
+  if($('reader').open||!$('boot').hidden)return
+  if(e.altKey||e.metaKey||e.ctrlKey)return
+  if(e.key==='Escape')back()
+  if(e.target.matches('input,select,audio'))return
+  if(e.key.toLowerCase()==='p')dashboard()
+  if(e.key.toLowerCase()==='m'&&onAir)dashboard('player')
+  if(e.code==='Space'&&!e.repeat&&!e.target.matches('button,a')){e.preventDefault();radio.toggle()}
+})
+// tv/ holds our own footage. Local tv-*.mp4 files, when present, replace it on this machine only.
+const local=import.meta.glob('./tv-*.mp4',{eager:true,import:'default',query:'?url'})
+const clips=Object.keys(local).length?local:import.meta.glob('./tv/*.mp4',{eager:true,import:'default',query:'?url'})
+const videos=[$('video'),$('nextVideo')]
+let currentVideo
+function prepare(video){
+  const source=video===videos[0]?'a':'b'
+  const choices=Object.entries(clips).filter(([path,url])=>path.replace('tv-','tv/').startsWith(`./tv/${source}-`) && new URL(url,location.href).href!==video.src)
+  video.src=choices[Math.floor(Math.random()*choices.length)][1]
+}
+function nextClip(){
+  const previous=currentVideo
+  currentVideo=previous===videos[0]?videos[1]:videos[0]
+  previous?.pause()
+  if(!currentVideo.src)prepare(currentVideo)
+  currentVideo.play().catch(error=>{if(error.name!=='AbortError')hint(text('TV playback unavailable','Video TV tidak tersedia'))})
+  prepare(currentVideo===videos[0]?videos[1]:videos[0])
+}
+for(const video of videos)video.onended=()=>{if(video===currentVideo)nextClip()}
+function fallback(error){
+  console.error(error)
+  failed=true
+  $('lyrics').hidden=true
+  $('exit').hidden=true
+  camera=null
+  viewer.replaceChildren(poster)
+  for(const id of ['city','channel','deskView','lounge','lamp','reset','enter'])$(id).disabled=true
+  dashboard()
+  desk.classList.add('standalone')
+}
+labels()
+// Off air, the upright monitor lists the stack instead of lyrics.
+document.body.classList.toggle('silent',!onAir)
+function skills(){
+  const lines=['Laravel','PHP','Flutter','Dart','React','TypeScript','MySQL','Firebase','Tailwind','Git'].map((name,i)=>[i,name])
+  let at=1
+  const show=()=>camera?.caption(text('Tech stack','Keahlian'),true,lines,at,'AFRIZAL   /   047')
+  show()
+  if(matchMedia('(prefers-reduced-motion: reduce)').matches)return
+  setInterval(()=>{if(!document.hidden){at=(at+1)%lines.length;show()}},2200)
+}
+// Loader: windows light up with real progress and the lift climbs to match.
+const boot=$('boot'),panes=[]
+for(let i=0;i<32;i++){
+  const pane=document.createElementNS('http://www.w3.org/2000/svg','rect'),column=i%4,floor=Math.floor(i/4)
+  for(const [key,value] of Object.entries({x:[70,90,138,158][column],y:212-floor*19,width:12,height:11}))pane.setAttribute(key,value)
+  pane.style.setProperty('--on',['#ffc93c','#ffc93c','#36e3f0','#ff3b4d'][(i*7+floor)%4])
+  $('windows').append(pane)
+  panes.push(pane)
+}
+const order=panes.map((pane,i)=>[pane,Math.floor(i/4)*4+(i*5+3)%4]).sort((a,b)=>a[1]-b[1]).map(a=>a[0])
+let progress=0,loaded=6,booted=false
+addEventListener('loading',e=>{loaded=Math.max(loaded,25+60*e.detail)})
+function advance(){
+  if(boot.hidden)return
+  progress=Math.min(loaded,progress+Math.max(.35,(loaded-progress)*.11))
+  const whole=Math.floor(progress)
+  $('percent').textContent=whole
+  $('block').setAttribute('aria-valuenow',whole)
+  order.forEach((pane,i)=>pane.classList.toggle('on',(i+1)/order.length*100<=progress))
+  $('lift').style.transform=`translateY(${-1.33*progress}px)`
+  if(progress<100||!booted){requestAnimationFrame(advance);return}
+  boot.classList.add('done')
+  $('start').hidden=false
+  $('start').focus({preventScroll:true})
+}
+requestAnimationFrame(advance)
+$('start').onclick=()=>{
+  boot.classList.add('leave')
+  setTimeout(()=>{boot.hidden=true},1000)
+  radio.start()
+  camera.intro()
+  viewer.querySelector('canvas').focus({preventScroll:true})
+  hint(text('Click the apartment to enter','Klik apartemen untuk masuk'),6000)
+}
+if(location.hash==='#portfolio')dashboard()
+import('./camera.js').then(async({start})=>{
+  camera=start(viewer,go,fallback,radio.sound,reveal,followLine)
+  stage=0
+  viewer.dataset.view=names[0]
+  labels()
+  if(!onAir)skills()
+  if(!desk.hidden){
+    origin=0
+    stage=2
+    viewer.dataset.view='monitor'
+    nextClip()
+    camera.move(2)
+    return
+  }
+  desk.classList.remove('standalone')
+  await Promise.race([camera.ready,new Promise(done=>setTimeout(done,30000))])
+  loaded=100
+  booted=true
+}).catch(fallback)

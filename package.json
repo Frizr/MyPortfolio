@@ -9,11 +9,13 @@
     "preview": "vite preview"
   },
   "dependencies": {
+    "@fontsource-variable/dm-sans": "^5.3.1",
     "lucide-react": "1.47.0",
     "motion": "13.4.0",
     "react": "19.3.0",
     "react-dom": "19.3.0",
-    "react-router-dom": "7.18.4"
+    "react-router-dom": "7.18.4",
+    "three": "^0.187.0"
   },
   "devDependencies": {
     "@types/react": "19.3.0",

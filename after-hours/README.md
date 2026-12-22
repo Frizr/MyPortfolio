@@ -1,0 +1,43 @@
+# After Hours · 047
+
+Jalankan `npm run dev` dari root repo dan buka `/after-hours/`. `npm run build` menjadikan apartemen ini halaman utama `/`; situs React lama di `src/` tidak ikut dibuild. Klik diorama untuk masuk. Gerakkan mouse untuk mengintip sisi ruangan, seret untuk memutar, gulir atau cubit untuk zoom. Panah, +/−, Enter dan Escape juga tersedia dari kanvas. P atau `/after-hours/#portfolio` membuka monitor. Back mengembalikan sudut sebelumnya. Mute di kanan atas membisukan radio tanpa menjeda lagu. Saat WebGL gagal, halaman portofolio terbuka tanpa ruangan.
+
+Monitor utama memuat profil, pengalaman, proyek, pendidikan, kontak, CV, pilihan bahasa dan pengaturan. Bahasa awal Inggris. Di Contact, bahasa CV bisa diatur terpisah. Klik halaman untuk memperbesar. Setelah mengubah profil, jalankan `node after-hours/cv.cjs` dengan Playwright di NODE_PATH untuk membuat ulang dua PDF ATS dan gambar pratinjau.
+
+Tombol 1–4 memilih ruangan, sofa, posisi duduk dan jendela. Klik kursi, keyboard atau permukaan meja untuk duduk menghadap kedua monitor. Klik monitor utama untuk membuka profil. Papan di luar mengarah ke proyek, profil dan kontak. Klik kulkas atau tekan F untuk membuka dan menutup pintu. TV memutar klip bisu 5 detik (150 frame pada 30 fps) bergantian dari dua video pemilik. Setiap sumber punya lima titik awal di bagian tengah; angka dalam `tv-{a,b}-*.mp4` adalah detik sumber. Klik TV untuk melewati klip tanpa berpindah sudut. Radio meja, monitor vertikal dan tombol M membuka pemutar musik.
+
+Posisi duduk mempertahankan dua monitor dalam satu perspektif. Portofolio bisa diklik dan digulir di monitor kiri, atau di bawah meja pada layar potret. Seret area di luar halaman untuk menoleh; batas kanan menghadap TV. Tekan R untuk kembali menghadap meja.
+
+Watson dan In Love With Myself diputar bergantian dengan filter speaker mono, pantulan pendek dan volume serta arah sesuai posisi kamera. Lagu awal dipilih acak. Spasi menjeda/melanjutkan.
+
+Lagu, `lyrics.json` dan cuplikan `tv-*.mp4` berhak cipta pihak lain, jadi hanya ada di komputer pemilik (`.gitignore`). Tanpa berkas itu kontrol radio disembunyikan, monitor vertikal menampilkan keahlian, dan TV memutar rekaman kota sendiri di `tv/` (buat ulang dengan `node after-hours/clips.cjs`). `check.cjs` membutuhkan lagu lokal.
+
+`lyrics.json` memuat pasangan detik dan baris dari teks pemilik. Waktu mengacu pada [LRCLIB](https://lrclib.net/), disesuaikan dengan struktur MP3 lokal (Watson langsung ke bridge setelah pre-chorus kedua). Baris kosong menandai jeda. Web dan monitor vertikal membaca posisi pemutar yang sama.
+
+## Referensi dan material
+
+- [Jesse Zhou](https://www.jesse-zhou.com/) — observasi navigasi objek dan detail sisi belakang. Geometri dibuat untuk 047.
+- [Poly Haven CC0](https://polyhaven.com/license): [lantai](https://polyhaven.com/a/dark_wooden_planks), [meja](https://polyhaven.com/a/wood_table_001), [beton](https://polyhaven.com/a/concrete_wall_004), [kain](https://polyhaven.com/a/fabric_pattern_07). Peta warna, normal OpenGL dan roughness 1K dikonversi ke WebP; warna kain diubah ke grayscale untuk diberi warna per objek.
+- Three.js: [material PBR](https://threejs.org/docs/pages/MeshStandardMaterial.html), [warna tekstur](https://threejs.org/manual/en/color-management.html), [raycasting](https://threejs.org/docs/pages/Raycaster.html). MDN: [animasi](https://developer.mozilla.org/en-US/docs/Web/API/Window/requestAnimationFrame), [audio](https://developer.mozilla.org/en-US/docs/Web/API/HTMLMediaElement/play), [URL lokal](https://developer.mozilla.org/en-US/docs/Web/API/URL/createObjectURL_static).
+
+### Gaya Night City
+
+Dasar Entropism (logam aus, stensil, kabel), aksen Kitsch (oranye karat, neon), perangkat keras Neomilitarism (kulkas, kursi, PC). Tanpa kayu, buku atau ponsel: kayu asli di dunia itu [barang mewah](https://domusweb.it/en/architecture/gallery/2020/12/21/night-city-how-the-cyberpunk-2077s-megalopolis-was-built.html). Semua bentuk, merek dan grafis dibuat untuk 047; tidak ada aset gim. Acuan: [empat gaya Night City](https://wccftech.com/cyberpunk-2077-features-extra-believability-thanks-to-the-layered-design-of-night-city/), [wawancara CD Projekt Red](https://80.lv/articles/interview-how-cyberpunk-2077-s-night-city-was-built-almost-entirely-by-hand/), [ruangan industrial](https://80.lv/articles/creating-a-gritty-industrial-cyberpunk-2077-inspired-room-in-ue5), [apartemen cyberpunk](https://80.lv/articles/how-to-design-an-environment-mixing-coziness-with-cyberpunk-vibes), [cahaya apartemen Cyberpunk 2077](https://80.lv/articles/creating-lighting-and-environments-for-cyberpunk-2077/).
+
+Di `room.js`: `finishes` mengatur logam/kilap per warna, `age()` menambah noda dan tepi terkelupas, `decal()` untuk stiker dan stensil, `scene.environment` untuk pantulan neon. Nada malam diatur `CustomToneMapping` di `room.js` dan berlaku juga untuk kota. `gas()` membuat tabung neon. Tanaman: `plant()` tabung hidroponik, `fungus()` jamur dalam kubah, `crops()` rak sayur, `fibre()` bonsai serat optik. Lampu lantai harus tetap menaruh tabung menyala di indeks 2 karena `animateRoom` meredupkannya. Lantai luar memudar melingkar ke warna latar `#060b16`; samakan bila salah satunya diubah.
+
+### Pembuka, papan dan LED TV
+
+Pembuka mengikuti alur [Jesse's Ramen](https://www.jesse-zhou.com/) (latar hitam, animasi garis, persentase, START), dengan gambar sendiri: jendela gedung menyala sesuai progres `DefaultLoadingManager`. START menyalakan radio dan menjalankan `camera.intro()`. `#portfolio` di URL melewati pembuka.
+
+LED di belakang TV membaca bingkai video berukuran 16×9 setiap 90 ms, lalu mewarnai tepi panel per titik. Pratinjau CV memakai `<dialog id="reader">`.
+
+## Mengubah gambar
+
+1. Ubah `room.js` untuk komposisi, cahaya, material dan ilustrasi kota. Untuk perubahan monitor utama saja, dari folder ini jalankan `npx --yes sculta-3d@0.4.7 eval --strict --scene --out monitor.glb monitor.sculta`. Pertahankan nama `screen`. Satuan sumber mm, GLB meter.
+2. Jalankan `npm run dev` dari root repo. Buka `/after-hours/studio.html` di browser dengan WebGL2. Render dibuat satu kali, 2400 × 1800.
+3. Di konsol halaman studio, unduh hasil dengan `const a=document.createElement('a'); a.href=document.querySelector('canvas').toDataURL('image/webp',.96); a.download='apartment.webp'; a.click()`. Periksa hasil sebelum mengganti WebP di folder ini.
+
+Alat: [Sculta](https://github.com/wrong-nebula/sculta) dan [Three.js](https://github.com/mrdoob/three.js). Referensi: [SynthCity](https://github.com/jeffbeene/synthcity) untuk skyline prosedural, [Threejs-Punk](https://github.com/ektogamat/threejs-conference) untuk cahaya neon. Lihat [catatan sumber](../docs/after-hours-references.md), [riset skyline](../docs/after-hours-skyline.md) dan [denah](../docs/after-hours-denah.svg).
+
+`skyline.js` membangun kota 3D di belakang kaca dengan stensil: hanya terlihat lewat jendela, dinding tetap utuh. Kota adalah satu model tetap berskala 0,3 terhadap titik mata di ruangan; tidak pernah digeser, diputar atau diskalakan per sudut, jadi pandangan luar, dalam dan detail selalu cocok. Susun isinya per ketinggian: puncak dan papan KURO atas untuk pandangan dalam, podium, papan KURO bawah dan jalan raya untuk pandangan dari atas. Semua geometri kota harus berada di z < -8,7 (koordinat kota) supaya tidak menembus kaca. Renderer harus memakai `stencil:true`. Klik kaca atau **Jendela** untuk melihat KURO. Kamera diorama dan interior bisa berputar penuh secara horizontal. Geser fokus dengan klik kanan + seret, Shift + panah, atau dua jari. R mengatur ulang sudut aktif. Reduced motion menghentikan gerak otomatis dan transisi kamera.
