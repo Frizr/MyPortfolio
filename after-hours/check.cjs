@@ -18,6 +18,8 @@ async function check(browser,width){
   assert.equal(await page.locator('#boot button').count(),1)
   await page.keyboard.press('p')
   assert.equal(await page.locator('#portfolio').isVisible(),false)
+  // Both first clips arrive with the loader, and the TV survives a dead connection after it.
+  await page.waitForFunction(()=>[...document.querySelectorAll('video')].every(v=>v.readyState>2))
   await page.click('#start')
   await page.waitForSelector('#boot',{state:'hidden'})
   await view('diorama')

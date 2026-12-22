@@ -274,7 +274,14 @@ function nextClip(){
   currentVideo.play().catch(error=>{if(error.name!=='AbortError')hint(text('TV playback unavailable','Video TV tidak tersedia'))})
   prepare(currentVideo===videos[0]?videos[1]:videos[0])
 }
-for(const video of videos)video.onended=()=>{if(video===currentVideo)nextClip()}
+for(const video of videos)video.onended=()=>{
+  if(video!==currentVideo)return
+  // A clip that has not arrived must not black out the TV: play this one again and ask for another.
+  const next=video===videos[0]?videos[1]:videos[0]
+  if(next.readyState>2)return nextClip()
+  prepare(next)
+  video.play().catch(()=>{})
+}
 function fallback(error){
   console.error(error)
   failed=true
@@ -334,6 +341,8 @@ $('start').onclick=()=>{
 if(location.hash==='#portfolio')dashboard()
 import('./camera.js').then(async({start})=>{
   camera=start(viewer,go,fallback,radio.sound,reveal,followLine)
+  // Fetched while the loader is up: an idle connection can die before the visitor walks in.
+  videos.forEach(prepare)
   stage=0
   viewer.dataset.view=names[0]
   labels()
