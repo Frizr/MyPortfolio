@@ -5,7 +5,6 @@ dist/
 *.log
 *.tsbuildinfo
 
-# Third-party music, lyrics and trailer clips: local only.
+# Third-party music and lyrics: local only.
 after-hours/*.mp3
 after-hours/lyrics.json
-after-hours/tv-*.mp4

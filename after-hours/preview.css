@@ -163,7 +163,7 @@ footer .icon{color:var(--dim)}
 #settings[aria-current]{color:var(--tone)}
 .off-air{display:none}
 .silent .off-air{display:block}
-.silent :is(.on-air,#sound,#lyrics,#mute,#music,#volume,#captions,footer>.icon){display:none}
+.silent :is(.on-air,#lyrics,#mute,#music,#volume,#captions,footer>.icon){display:none}
 #settings[aria-current] .icon{color:inherit}
 #reader{width:min(100vw,940px);max-width:none;height:100dvh;max-height:none;margin:auto;padding:0;border:0;color:#f3f7f8;background:#0a0e15;overflow:hidden}
 #reader[open]{display:grid;grid-template-rows:auto minmax(0,1fr)}

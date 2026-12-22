@@ -1,5 +1,6 @@
 import {radioPlayer,onAir} from './radio.js'
 import {skyline} from './scope.js'
+import {rainfall} from './rain.js'
 
 const $=id=>document.getElementById(id)
 const viewer=$('viewer'),poster=viewer.firstElementChild,desk=$('portfolio')
@@ -9,6 +10,7 @@ const names=['diorama','room','monitor','window','lounge','workspace']
 const text=(en,id)=>english?en:id
 let english=true,camera,stage=-1,origin=0,lamp=0,subtitles=true,failed=false
 let hintTimer,cvLang='en',shown
+const rain=rainfall()
 const clock=new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Jakarta',hour:'2-digit',minute:'2-digit'})
 function localTime(){$('clock').textContent=clock.format(new Date())}
 localTime()
@@ -160,7 +162,8 @@ function soundLabel(){
   $('sound').querySelector('span').textContent=muted?text('Unmute','Bunyikan'):text('Mute','Bisukan')
 }
 $('sound').onclick=()=>{$('audio').muted=!$('audio').muted}
-$('audio').onvolumechange=soundLabel
+$('audio').onvolumechange=()=>{soundLabel();rain.mute($('audio').muted)}
+for(const event of ['playing','pause'])$('audio').addEventListener(event,()=>rain.duck(event==='playing'))
 function labels(){
   soundLabel()
   document.documentElement.lang=english?'en':'id'
@@ -225,6 +228,8 @@ function go(to){
   else if(!currentVideo)nextClip()
   else if(currentVideo.paused)currentVideo.play().catch(()=>nextClip())
   viewer.dataset.view=names[stage]
+  rain.start()
+  rain.place(stage)
   $('back').hidden=stage===0
   viewer.querySelector('canvas').focus({preventScroll:true})
   camera.move(stage)
@@ -256,14 +261,12 @@ document.addEventListener('keydown',e=>{
   if(e.key.toLowerCase()==='m'&&onAir)dashboard('player')
   if(e.code==='Space'&&!e.repeat&&!e.target.matches('button,a')){e.preventDefault();radio.toggle()}
 })
-// tv/ holds our own footage. Local tv-*.mp4 files, when present, replace it on this machine only.
-const local=import.meta.glob('./tv-*.mp4',{eager:true,import:'default',query:'?url'})
-const clips=Object.keys(local).length?local:import.meta.glob('./tv/*.mp4',{eager:true,import:'default',query:'?url'})
+const clips=import.meta.glob('./tv-*.mp4',{eager:true,import:'default',query:'?url'})
 const videos=[$('video'),$('nextVideo')]
 let currentVideo
 function prepare(video){
   const source=video===videos[0]?'a':'b'
-  const choices=Object.entries(clips).filter(([path,url])=>path.replace('tv-','tv/').startsWith(`./tv/${source}-`) && new URL(url,location.href).href!==video.src)
+  const choices=Object.entries(clips).filter(([path,url])=>path.startsWith(`./tv-${source}-`) && new URL(url,location.href).href!==video.src)
   video.src=choices[Math.floor(Math.random()*choices.length)][1]
 }
 function nextClip(){
@@ -318,7 +321,7 @@ let progress=0,loaded=6,booted=false
 addEventListener('loading',e=>{loaded=Math.max(loaded,25+60*e.detail)})
 function advance(){
   if(boot.hidden)return
-  progress=Math.min(loaded,progress+Math.max(.35,(loaded-progress)*.11))
+  progress=Math.min(loaded,progress+Math.max(.35,(loaded-progress)*(booted?.24:.11)))
   const whole=Math.floor(progress)
   $('percent').textContent=whole
   $('block').setAttribute('aria-valuenow',whole)
@@ -334,6 +337,7 @@ $('start').onclick=()=>{
   boot.classList.add('leave')
   setTimeout(()=>{boot.hidden=true},1000)
   radio.start()
+  rain.start()
   camera.intro()
   viewer.querySelector('canvas').focus({preventScroll:true})
   hint(text('Click the apartment to enter','Klik apartemen untuk masuk'),6000)

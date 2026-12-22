@@ -1,6 +1,6 @@
 # After Hours · 047
 
-Jalankan `npm run dev` dari root repo dan buka `/after-hours/`. `npm run build` menjadikan apartemen ini halaman utama `/`; situs React lama di `src/` tidak ikut dibuild. Klik diorama untuk masuk. Gerakkan mouse untuk mengintip sisi ruangan, seret untuk memutar, gulir atau cubit untuk zoom. Panah, +/−, Enter dan Escape juga tersedia dari kanvas. P atau `/after-hours/#portfolio` membuka monitor. Back mengembalikan sudut sebelumnya. Mute di kanan atas membisukan radio tanpa menjeda lagu. Saat WebGL gagal, halaman portofolio terbuka tanpa ruangan.
+Jalankan `npm run dev` dari root repo dan buka `/after-hours/`. `npm run build` menjadikan apartemen ini halaman utama `/`; situs React lama di `src/` tidak ikut dibuild. Klik diorama untuk masuk. Gerakkan mouse untuk mengintip sisi ruangan, seret untuk memutar, gulir atau cubit untuk zoom. Panah, +/−, Enter dan Escape juga tersedia dari kanvas. P atau `/after-hours/#portfolio` membuka monitor. Back mengembalikan sudut sebelumnya. Mute di kanan atas membisukan radio dan hujan tanpa menjeda lagu. Saat WebGL gagal, halaman portofolio terbuka tanpa ruangan.
 
 Monitor utama memuat profil, pengalaman, proyek, pendidikan, kontak, CV, pilihan bahasa dan pengaturan. Bahasa awal Inggris. Di Contact, bahasa CV bisa diatur terpisah. Klik halaman untuk memperbesar. Setelah mengubah profil, jalankan `node after-hours/cv.cjs` dengan Playwright di NODE_PATH untuk membuat ulang dua PDF ATS dan gambar pratinjau.
 
@@ -10,7 +10,9 @@ Posisi duduk mempertahankan dua monitor dalam satu perspektif. Portofolio bisa d
 
 Watson dan In Love With Myself diputar bergantian dengan filter speaker mono, pantulan pendek dan volume serta arah sesuai posisi kamera. Lagu awal dipilih acak. Spasi menjeda/melanjutkan.
 
-Lagu, `lyrics.json` dan cuplikan `tv-*.mp4` berhak cipta pihak lain, jadi hanya ada di komputer pemilik (`.gitignore`). Tanpa berkas itu kontrol radio disembunyikan, monitor vertikal menampilkan keahlian, dan TV memutar rekaman kota sendiri di `tv/` (buat ulang dengan `node after-hours/clips.cjs`). `check.cjs` membutuhkan lagu lokal.
+Lagu dan `lyrics.json` berhak cipta pihak lain, jadi hanya ada di komputer pemilik (`.gitignore`). Tanpa berkas itu kontrol radio disembunyikan dan monitor vertikal menampilkan keahlian. Suara hujan dibuat langsung oleh browser (`rain.js`): terang di luar, teredam di dalam, paling dekat di jendela.
+
+Performa: `pack.js` menggabungkan ratusan benda diam menjadi beberapa mesh; mesh aslinya hanya dipakai untuk klik. Benda yang bergerak atau berganti warna harus masuk set `moving` di `room.js`. Shader melewati lampu yang tidak menjangkau piksel. Saat pembuka, `tune()` mengukur GPU dan menurunkan resolusi 3D bila perlu, paling rendah satu piksel per piksel CSS atau 1,1 juta piksel. `check.cjs` membutuhkan lagu lokal.
 
 `lyrics.json` memuat pasangan detik dan baris dari teks pemilik. Waktu mengacu pada [LRCLIB](https://lrclib.net/), disesuaikan dengan struktur MP3 lokal (Watson langsung ke bridge setelah pre-chorus kedua). Baris kosong menandai jeda. Web dan monitor vertikal membaca posisi pemutar yang sama.
 

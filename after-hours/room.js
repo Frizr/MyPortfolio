@@ -28,6 +28,9 @@ vec3 CustomToneMapping(vec3 color){
   color*=mix(vec3(.8,.96,1.1),vec3(1.),smoothstep(0.,.3,level));
   return clamp((color*(2.51*color+.03))/(color*(2.43*color+.59)+.14),0.,1.);
 }`)
+// Most of the 13 lights reach only part of the room. Skip their shading where nothing would show.
+const direct='RE_Direct( directLight, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight );'
+T.ShaderChunk.lights_fragment_begin=T.ShaderChunk.lights_fragment_begin.replaceAll(direct,`if(directLight.visible&&dot(geometryNormal,directLight.direction)>0.){${direct}}`)
 const r=new T.WebGLRenderer({alpha:true,antialias:true,stencil:true,preserveDrawingBuffer:studio})
 if(studio)r.setSize(2400,1800,false)
 r.toneMapping=T.CustomToneMapping;r.toneMappingExposure=1.27
@@ -73,7 +76,9 @@ const grunge=(()=>{
   return map
 })()
 // Handled edges chip to bare metal and polish up; stains dull the faces.
-function age(material,half=new T.Vector3()){
+// Packed props read their size, finish and own coordinates from vertices instead of uniforms.
+export function age(material,half=new T.Vector3(),packed=false){
+  material.userData.half=half
   material.onBeforeCompile=shader=>{
     shader.uniforms.grunge={value:grunge}
     shader.uniforms.halfSize={value:half}
@@ -83,6 +88,9 @@ function age(material,half=new T.Vector3()){
       #ifdef USE_INSTANCING
         vSpot=(instanceMatrix*vec4(position,1.)).xyz;
       #endif`)
+    if(packed)shader.vertexShader=shader.vertexShader.replace('#include <common>',`#include <common>
+      attribute vec3 spotAt,faceAt,halfAt;attribute vec2 finishAt;varying vec3 vHalf;varying vec2 vFinish;`)
+      .replace('vSpot=position;vFace=normal;','vSpot=spotAt;vFace=faceAt;vHalf=halfAt;vFinish=finishAt;')
     shader.fragmentShader=shader.fragmentShader.replace('#include <common>',`#include <common>
       uniform sampler2D grunge;uniform vec3 halfSize;varying vec3 vSpot;varying vec3 vFace;`)
       .replace('#include <color_fragment>',`#include <color_fragment>
@@ -109,8 +117,12 @@ function age(material,half=new T.Vector3()){
       vec3 sx=dFdx(-vViewPosition),sy=dFdy(-vViewPosition),r1=cross(sy,normal),r2=cross(normal,sx);
       float area=dot(sx,r1);
       normal=normalize(abs(area)*normal-sign(area)*(dFdx(relief)*r1+dFdy(relief)*r2));`)
+    if(packed)shader.fragmentShader=shader.fragmentShader.replace('uniform vec3 halfSize;','varying vec3 vHalf;varying vec2 vFinish;')
+      .replaceAll('halfSize','vHalf')
+      .replace('#include <roughnessmap_fragment>','#include <roughnessmap_fragment>\nroughnessFactor=vFinish.y;')
+      .replace('#include <metalnessmap_fragment>','#include <metalnessmap_fragment>\nmetalnessFactor=vFinish.x;')
   }
-  material.customProgramCacheKey=()=>'aged'
+  material.customProgramCacheKey=()=>packed?'aged-packed':'aged'
   return material
 }
 const finishes={[steel]:[.85,.4],[black]:[.3,.46],[enamel]:[.35,.27],[yellow]:[.1,.42],[leather]:[0,.4,true],[wood]:[.65,.4],[rust]:[0,.38]}
@@ -950,6 +962,8 @@ neon(cyan,-2.876,.86,-1.9,.006,.012,.05);neon(orange,-2.876,.86,-2.02,.006,.012,
 const mirror=mesh(new T.PlaneGeometry(6.4,3),new T.MeshBasicMaterial({map:halo,color:0xff2f8e,transparent:true,opacity:.3,depthWrite:false,blending:T.AdditiveBlending}),0,-.415,3.5,true)
 mirror.rotation.x=-pi/2
 export {r as renderer,scene,monitors}
+// Parts that turn, sway or change colour, so they keep their own mesh.
+export const moving=new Set([...leaves,...fans,...steam,...directory,...monitors,...floorLamp,...deskLamp,dial,tv])
 if(studio){
 r.render(scene,cam)
 // Bake the soft highlight pass into the fallback still.

@@ -1,5 +1,6 @@
 import {PerspectiveCamera, Vector3, Matrix4, Raycaster, MathUtils, Sprite, CanvasTexture, SRGBColorSpace, BoxGeometry, Mesh, MeshStandardMaterial} from 'three'
-import {scene,renderer,monitors,glass,animateRoom,cycleLamp,television,radio,broadcast,highlight,showClip,toggleFridge,interior,chair,paint} from './room.js'
+import {scene,renderer,monitors,glass,animateRoom,cycleLamp,television,radio,broadcast,highlight,showClip,toggleFridge,interior,chair,paint,age,moving} from './room.js'
+import {pack,PICK_LAYER} from './pack.js'
 
 export function start(viewer, go, fallback, sound, reveal, followLine) {
   const canvas = renderer.domElement
@@ -104,6 +105,8 @@ export function start(viewer, go, fallback, sound, reveal, followLine) {
     Object.assign(desk.style,{left:'0',top:'0',width:`${width}px`,height:`${height}px`,transformOrigin:'0 0',transform:projectPanel(screen,width,height)})
     reveal()
   }
+  pack(scene,[shell,chair],moving,age)
+  ray.layers.enable(PICK_LAYER)
   const pickables = scene.children.filter(o => !(o instanceof Sprite) && (!o.material?.transparent || o.userData.page || o.userData.pickable))
   renderer.shadowMap.autoUpdate = false
   renderer.shadowMap.needsUpdate = true
@@ -203,7 +206,7 @@ export function start(viewer, go, fallback, sound, reveal, followLine) {
           moving=true
         }
         if(moving)draw(pose(level))
-        else if(now-last>=33)render()
+        else if(now-last>=(level===2?48:38))render()
         else {timer=requestAnimationFrame(update);return}
         last=now
       }
@@ -211,11 +214,30 @@ export function start(viewer, go, fallback, sound, reveal, followLine) {
     }
     timer=requestAnimationFrame(update)
   }
+  // Time a few finished frames behind the loader. Slow graphics chips get fewer 3D pixels;
+  // the portfolio itself is ordinary HTML and stays sharp.
+  let detail=1
+  function tune(){
+    const gl=renderer.getContext(),pixel=new Uint8Array(4)
+    const cost=()=>{
+      const start=performance.now()
+      renderer.render(scene,cam)
+      gl.readPixels(0,0,1,1,gl.RGBA,gl.UNSIGNED_BYTE,pixel)
+      return performance.now()-start
+    }
+    cost();cost()
+    const best=Math.min(cost(),cost(),cost())
+    if(best<=9)return
+    // Never so few that edges turn jagged: one per CSS pixel, or 1.1 million on a large screen.
+    const floor=Math.min(1.1e6,innerWidth*innerHeight)/(canvas.width*canvas.height)
+    detail=Math.sqrt(Math.min(1,Math.max(floor,.5,9/best)))
+    resize()
+  }
   function resize() {
     cancelAnimationFrame(frame)
     frame = 0
     cam.aspect=innerWidth/innerHeight
-    renderer.setPixelRatio(Math.min(1.65,devicePixelRatio,Math.sqrt(1800000/(innerWidth*innerHeight))))
+    renderer.setPixelRatio(detail*Math.min(1.65,devicePixelRatio,Math.sqrt(1800000/(innerWidth*innerHeight))))
     renderer.setSize(innerWidth,innerHeight,false)
     draw(pose(level))
     placeDesk()
@@ -479,7 +501,9 @@ export function start(viewer, go, fallback, sound, reveal, followLine) {
   // Compile every material in parallel, including the parts only seen indoors, then draw once.
   const ready=renderer.compileAsync(scene,cam).catch(console.error).then(()=>{
     compiled=true
-    if(active)draw(current)
+    if(!active)return
+    draw(current)
+    tune()
   })
   resize()
   viewer.replaceChildren(canvas)
