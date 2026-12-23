@@ -1,5 +1,5 @@
-import {PerspectiveCamera, Vector3, Matrix4, Raycaster, MathUtils, Sprite, CanvasTexture, SRGBColorSpace, BoxGeometry, Mesh, MeshStandardMaterial} from 'three'
-import {scene,renderer,monitors,glass,animateRoom,cycleLamp,television,radio,broadcast,highlight,showClip,toggleFridge,interior,chair,paint,age,moving} from './room.js'
+import {AdditiveBlending, CustomBlending, ConstantAlphaFactor, OneMinusConstantAlphaFactor, OneFactor, PerspectiveCamera, Vector2, Vector3, Matrix4, Raycaster, MathUtils, Sprite, CanvasTexture, SRGBColorSpace, BoxGeometry, Mesh, MeshStandardMaterial} from 'three'
+import {scene,renderer,monitors,glass,animateRoom,cycleLamp,television,radio,broadcast,highlight,showClip,toggleFridge,interior,chair,paint,blank,solid,moving} from './room.js'
 import {pack,PICK_LAYER} from './pack.js'
 
 export function start(viewer, go, fallback, sound, reveal, followLine) {
@@ -18,15 +18,17 @@ export function start(viewer, go, fallback, sound, reveal, followLine) {
     seat
   ]
   const views=defaults.map(v=>({...v,x:0,y:0}))
-  let level = 0, frame = 0, active = true
+  // frame: a move is under way and trip draws its next step.
+  let level = 0, frame = 0, trip, active = true
   const pointers = new Map()
-  // The cutaway needs its ceiling and side wall only once the camera is inside.
-  const shell=[...television,...interior]
+  // The cutaway gains its ceiling and side wall on the way in, and the wall behind the visitor
+  // once they are inside.
+  const shell=[...television,...interior],front=[]
   function trim(x,y,z,w,h,d,color=0x252838,emissive=0) {
-    const part=new Mesh(new BoxGeometry(w,h,d),emissive?new MeshStandardMaterial({color,emissive}):paint(color))
+    const part=new Mesh(new BoxGeometry(w,h,d),emissive?blank(new MeshStandardMaterial({color,emissive}),'map','emissiveMap'):paint(color))
     part.position.set(x,y,z)
     scene.add(part)
-    shell.push(part)
+    ;(z>2.3?front:shell).push(part)
   }
   trim(0,3.08,0,6.2,.12,5.2)
   trim(3.05,1.5,0,.1,3.1,5.2)
@@ -41,6 +43,7 @@ export function start(viewer, go, fallback, sound, reveal, followLine) {
   }
   trim(0,2.928,-2.2,5.7,.02,.03,0,0x60dfff)
   trim(2.92,1.5,-2.17,.02,2.85,.03,0,0x60dfff)
+  for(const part of shell.filter(o=>o.position.z>2.3))front.push(...shell.splice(shell.indexOf(part),1))
   const screen=document.createElement('canvas')
   screen.width=1400;screen.height=700
   const texture=new CanvasTexture(screen)
@@ -94,18 +97,58 @@ export function start(viewer, go, fallback, sound, reveal, followLine) {
     lyrics.style.transform=projectPanel(monitors[1],400,687)
     if(opening)followLine()
   }
+  let deskShape
+  function trackDesk(){desk.style.transform=projectPanel(monitors[0],...deskShape)}
   function placeDesk(){
     if(level!==2)return
     const screen=monitors[0]
     const {width:w,height:h}=screen.geometry.parameters
     const width=Math.max(540,Math.round(w*innerHeight*cam.projectionMatrix.elements[5]/(2*cam.position.distanceTo(screen.position))))
     const height=Math.round(width*h/w)
+    deskShape=[width,height]
     desk.classList.remove('standalone')
     desk.classList.toggle('below',cam.aspect<.95)
-    Object.assign(desk.style,{left:'0',top:'0',width:`${width}px`,height:`${height}px`,transformOrigin:'0 0',transform:projectPanel(screen,width,height)})
+    Object.assign(desk.style,{left:'0',top:'0',width:`${width}px`,height:`${height}px`,transformOrigin:'0 0'})
+    trackDesk()
     reveal()
   }
-  pack(scene,[shell,chair],moving,age)
+  pack(scene,[shell,front,chair],moving,solid)
+  // Parts that fade as one. They blend over the finished picture by a constant, so the shaders
+  // stay the same, and their depth goes first so nothing shows through itself.
+  function ghost(parts){
+    const drawn=o=>o.material&&o.layers.isEnabled(0),own=new Map(),orders=new Map()
+    const others=new Set()
+    scene.traverse(o=>{if(drawn(o)&&!parts.includes(o))others.add(o.material)})
+    for(const o of parts.filter(drawn)){
+      const m=o.material
+      orders.set(o,o.renderOrder)
+      if(!m.colorWrite)continue
+      if(!own.has(m))own.set(m,others.has(m)?Object.assign(m.clone(),{onBeforeCompile:m.onBeforeCompile,customProgramCacheKey:m.customProgramCacheKey}):m)
+      o.material=own.get(m)
+    }
+    let shown
+    return amount=>{
+      if(amount<.004)amount=0
+      if(shown===amount)return
+      shown=amount
+      for(const o of parts)o.visible=amount>0
+      if(!amount)return
+      for(const [o,order] of orders){
+        const m=o.material
+        o.userData.shown=amount
+        o.renderOrder=amount===1?order:m.colorWrite?25:24
+        if(!m.colorWrite)continue
+        const look=m.userData.look??={blending:m.blending,opacity:m.opacity}
+        if(m.transparent&&!m.isShaderMaterial){m.opacity=look.opacity*amount;continue}
+        const glow=look.blending===AdditiveBlending
+        m.blending=amount===1?look.blending:CustomBlending
+        m.blendSrc=ConstantAlphaFactor
+        m.blendDst=glow?OneFactor:OneMinusConstantAlphaFactor
+        m.blendAlpha=amount
+      }
+    }
+  }
+  const fadeShell=ghost(shell),fadeChair=ghost(chair),seatBack=new Vector3(1.41,1.05,-.55)
   ray.layers.enable(PICK_LAYER)
   const pickables = scene.children.filter(o => !(o instanceof Sprite) && (!o.material?.transparent || o.userData.page || o.userData.pickable))
   renderer.shadowMap.autoUpdate = false
@@ -154,9 +197,9 @@ export function start(viewer, go, fallback, sound, reveal, followLine) {
   function draw({eye,target,fov,offset=0}) {
     current={eye,target,fov,offset}
     const inside=Math.abs(eye.z)<2.51 && eye.y<2.92 && Math.abs(eye.x)<2.92
-    shell.forEach(part=>part.visible=inside)
-    const seated=Math.abs(eye.x-1.41)<.48 && Math.abs(eye.z+.5)<.62 && eye.y<1.75
-    chair.forEach(part=>part.visible=!seated)
+    front.forEach(part=>part.visible=inside)
+    fadeShell(inside?1:1-MathUtils.smoothstep(Math.hypot(Math.max(0,Math.abs(eye.x)-2.7),Math.max(0,eye.y-2.7),Math.max(0,Math.abs(eye.z)-2.5)),.15,3.6))
+    fadeChair(MathUtils.smoothstep(eye.distanceTo(seatBack),.8,1.6))
     glass.material.uniforms.offset.value.set(clamp(-eye.x*.019,-.041,.041),clamp(-.018*(eye.y-1.68),-.04,.04))
     cam.position.copy(eye)
     cam.lookAt(target)
@@ -164,8 +207,24 @@ export function start(viewer, go, fallback, sound, reveal, followLine) {
     cam.setViewOffset(innerWidth,innerHeight,0,innerHeight*offset,innerWidth,innerHeight)
     render()
     placeLyrics()
+    // The page on the monitor fades out while it still follows the glass.
+    if(deskShape && level!==2 && performance.now()-left<400)trackDesk()
   }
-  let timer,last=0,lastInput=0
+  let timer,last=0,lastInput=0,left=0
+  // Uneven gaps between frames read as stutter. Where the screen refreshes faster than the room can
+  // be drawn, draw on every second or fourth refresh instead, never below sixty a second.
+  let stride=1,beat=0,refresh=16.7,late=0
+  const gaps=[]
+  function due(gap){
+    if(gap>2&&gap<40){
+      gaps.push(gap)
+      if(gaps.length>120)gaps.shift()
+      if(gaps.length>30&&gaps.length%10===0)refresh=[...gaps].sort((a,b)=>a-b)[Math.floor(gaps.length*.2)]
+    }
+    late=late*.96+(gap>refresh*1.5?.04:0)
+    if(late>.3&&stride*2*refresh<17.5){stride*=2;late=0}
+    return ++beat%stride===0
+  }
   let hoverEvent
   function hover(e){
     const hitObject=hit(e)
@@ -177,40 +236,49 @@ export function start(viewer, go, fallback, sound, reveal, followLine) {
   }
   function settle(){
     Object.assign(views[level],goals[level])
+    if(frame)return
     draw(pose(level))
     // A drag already drew this frame; keep the ambient loop from drawing it again.
     last=performance.now()
+  }
+  function spring(dt){
+    const view=views[level],goal=goals[level]
+    let moved=false
+    for(const key of cameraKeys){
+      const target=goal[key]+(key==='yaw'?hoverX:key==='tilt'?hoverY:0)
+      const delta=view[key]-target
+      if(Math.abs(delta)<.00005 && Math.abs(speed[key])<.0005)continue
+      // Critically damped spring: identical response at different refresh rates.
+      const rate=key==='zoom'?14:11
+      const decay=Math.exp(-rate*dt)
+      const slope=speed[key]+rate*delta
+      view[key]=target+(delta+slope*dt)*decay
+      speed[key]=(speed[key]-rate*slope*dt)*decay
+      moved=true
+    }
+    return moved
   }
   function ambient() {
     cancelAnimationFrame(timer)
     if(!active || document.hidden)return
     if(reduced.matches){hoverX=hoverY=0;settle();return}
     lastInput=performance.now()
+    let pending=0
     function update(now){
-      const dt=clamp((now-lastInput)/1000,0,.065)
-      lastInput=now
-      if(!frame){
-        if(hoverEvent){hover(hoverEvent);hoverEvent=null}
-        const view=views[level],goal=goals[level]
-        let moving=false
-        for(const key of cameraKeys){
-          const target=goal[key]+(key==='yaw'?hoverX:key==='tilt'?hoverY:0)
-          const delta=view[key]-target
-          if(Math.abs(delta)<.00005 && Math.abs(speed[key])<.0005)continue
-          // Critically damped spring: identical response at different refresh rates.
-          const rate=key==='zoom'?14:11
-          const decay=Math.exp(-rate*dt)
-          const slope=speed[key]+rate*delta
-          view[key]=target+(delta+slope*dt)*decay
-          speed[key]=(speed[key]-rate*slope*dt)*decay
-          moving=true
-        }
-        if(moving)draw(pose(level))
-        else if(now-last>=(level===2?30:13))render()
-        else {timer=requestAnimationFrame(update);return}
-        last=now
-      }
+      const gap=now-lastInput
       timer=requestAnimationFrame(update)
+      lastInput=now
+      pending+=clamp(gap/1000,0,.065)
+      if(!due(gap))return
+      const dt=pending
+      pending=0
+      if(!frame && hoverEvent){hover(hoverEvent);hoverEvent=null}
+      const moved=spring(dt)
+      if(frame)trip(dt)
+      else if(moved)draw(pose(level))
+      else if(now-last>=(level===2?30:13))render()
+      else return
+      last=now
     }
     timer=requestAnimationFrame(update)
   }
@@ -227,7 +295,7 @@ export function start(viewer, go, fallback, sound, reveal, followLine) {
     }
     // Upload everything the other views need now, not in the middle of a camera move.
     const outside=current
-    showClip(document.querySelector('video'))
+    document.querySelectorAll('video').forEach(showClip)
     const culled=[]
     scene.traverse(o=>{if(o.frustumCulled){culled.push(o);o.frustumCulled=false}})
     for(const view of [1,5]){
@@ -246,18 +314,18 @@ export function start(viewer, go, fallback, sound, reveal, followLine) {
     resize()
   }
   function resize() {
-    cancelAnimationFrame(frame)
-    frame = 0
     cam.aspect=innerWidth/innerHeight
-    renderer.setPixelRatio(detail*Math.min(1.65,devicePixelRatio,Math.sqrt(1800000/(innerWidth*innerHeight))))
-    renderer.setSize(innerWidth,innerHeight,false)
-    draw(pose(level))
-    placeDesk()
+    const ratio=detail*Math.min(1.65,devicePixelRatio,Math.sqrt(1800000/(innerWidth*innerHeight)))
+    const {x,y}=renderer.getSize(new Vector2())
+    // Each call throws the drawing buffer away, even when nothing changed.
+    if(ratio!==renderer.getPixelRatio())renderer.setPixelRatio(ratio)
+    if(x!==innerWidth||y!==innerHeight)renderer.setSize(innerWidth,innerHeight,false)
+    draw(frame?current:pose(level))
+    if(!frame)placeDesk()
   }
   function move(to,slow) {
     if (!active) return
     brake()
-    cancelAnimationFrame(frame)
     pointers.clear()
     hoverX=hoverY=0
     hoverEvent=null
@@ -271,56 +339,63 @@ export function start(viewer, go, fallback, sound, reveal, followLine) {
     highlight('')
     const from=current
     const monitorTrip=level===2 || to===2
+    if(level===2)left=performance.now()
     level=to
-    const end=pose(to)
+    let end=pose(to)
     if(reduced.matches || sameSeat){
       frame=0
       draw(end)
       placeDesk()
       return
     }
-    const startTime=performance.now()
     const outside=from.eye.length()>6 || end.eye.length()>6
     const initial=cam.quaternion.clone()
     const final=cam.clone()
-    final.position.copy(end.eye)
-    final.lookAt(end.target)
     const entering=from.eye.length()>6
-    const outer=entering?from:end,inner=entering?end:from
-    const orbit=outer.eye.clone().sub(outer.target)
-    const angle=Math.atan2(orbit.x,orbit.z)
-    const pitch=Math.asin(orbit.y/orbit.length())
-    const viaFront=outside && Math.abs(angle)>.92
     const sameOrbit=entering && end.eye.length()>6
-    const endOrbit=end.eye.clone().sub(end.target)
-    const turnDelta=Math.atan2(endOrbit.x,endOrbit.z)-angle
-    const shortest=Math.atan2(Math.sin(turnDelta),Math.cos(turnDelta))
+    const around=({eye,target})=>{
+      const orbit=eye.clone().sub(target),radius=orbit.length()
+      return {radius,angle:Math.atan2(orbit.x,orbit.z),pitch:Math.asin(orbit.y/radius)}
+    }
+    const viaFront=outside && Math.abs(around(entering?from:end).angle)>.92
     const doorway=new Vector3(0,1.58,2.06)
     const doorwayTarget=new Vector3(0,1.18,-1.93)
     const duration=slow?2600:outside&&!sameOrbit?(monitorTrip?3650:2250)+(viaFront?850:0):monitorTrip?1550:1250
-    function tick(now) {
-      const t=reduced.matches ? 1 : clamp((now-startTime)/duration,0,1)
-      if(t===1){
+    let elapsed=0
+    frame=1
+    trip=dt=>{
+      // A late frame delays the move instead of making it jump.
+      elapsed+=Math.min(dt*1000,34)
+      // The visitor may already look around, so the end of the move is not fixed.
+      end=pose(to)
+      if(elapsed>=duration){
         frame=0
         draw(end)
         placeDesk()
         return
       }
+      // Sets off at once and lands softly.
+      const t=1-(1-elapsed/duration)**1.35
       const k=t*t*(3-2*t)
+      final.position.copy(end.eye)
+      final.lookAt(end.target)
       const eye=from.eye.clone().lerp(end.eye,k)
       const target=from.target.clone().lerp(end.target,k)
       if(sameOrbit){
-        const elevation=MathUtils.lerp(pitch,Math.asin(endOrbit.y/endOrbit.length()),k)
-        eye.setFromSphericalCoords(MathUtils.lerp(orbit.length(),endOrbit.length(),k),Math.PI/2-elevation,angle+shortest*k).add(target)
+        const a=around(from),b=around(end),turn=b.angle-a.angle
+        const shortest=Math.atan2(Math.sin(turn),Math.cos(turn))
+        eye.setFromSphericalCoords(MathUtils.lerp(a.radius,b.radius,k),Math.PI/2-MathUtils.lerp(a.pitch,b.pitch,k),a.angle+shortest*k).add(target)
         draw({eye,target,fov:MathUtils.lerp(from.fov,end.fov,k)})
       }else if(outside){
         // Pass the doorway at room FOV before approaching the screen.
+        const outer=entering?from:end,inner=entering?end:from
+        const {radius:far,angle,pitch}=around(outer)
         const p=entering?t:1-t
         const turnEnd=viaFront?.38:.58
         const turn=MathUtils.smoothstep(p,0,turnEnd)
         const approach=MathUtils.smoothstep(p,viaFront?.16:0,monitorTrip?.66:.95)
         const focus=MathUtils.smoothstep(p,monitorTrip?.49:.42,1)
-        const radius=orbit.length()**(1-approach)*doorway.distanceTo(doorwayTarget)**approach
+        const radius=far**(1-approach)*doorway.distanceTo(doorwayTarget)**approach
         const pivot=outer.target.clone().lerp(doorwayTarget,approach)
         eye.setFromSphericalCoords(radius,Math.PI/2-MathUtils.lerp(pitch,.1,turn),angle*(1-turn)).add(pivot)
         eye.lerp(inner.eye,focus)
@@ -336,12 +411,10 @@ export function start(viewer, go, fallback, sound, reveal, followLine) {
         target.set(0,0,-1).applyQuaternion(initial.clone().slerp(final.quaternion,k)).add(eye)
         draw({eye,target,fov:MathUtils.lerp(from.fov,end.fov,k),offset:MathUtils.lerp(from.offset,end.offset||0,k)})
       }
-      frame=requestAnimationFrame(tick)
     }
-    frame=requestAnimationFrame(tick)
   }
   function adjust(dx,dy,scale=1) {
-    if (frame || level===2) return
+    if (level===2) return
     const v=goals[level]
     // Inside, tie the turn to the lens so the view travels a fixed share of the drag at any zoom.
     const small=canvas.clientWidth<700
@@ -357,7 +430,7 @@ export function start(viewer, go, fallback, sound, reveal, followLine) {
     if(reduced.matches || pointers.size)settle()
   }
   function pan(dx,dy){
-    if(frame||level===2||level===5)return
+    if(level===2||level===5)return
     const v=goals[level]
     const factor=(level===0?4:1.25)/canvas.clientHeight/v.zoom
     const limit=[2.3,1.32,.28,.42,.71,.24][level]
@@ -378,7 +451,7 @@ export function start(viewer, go, fallback, sound, reveal, followLine) {
     return monitors.includes(obj) || obj?.name==='screen' || obj?.name==='case'
   }
   function beginPointer(e,button){
-    if(frame || ![0,2].includes(button))return
+    if(![0,2].includes(button) || frame && level===2)return
     if(!pointers.size){
       brake()
       Object.assign(goals[level],views[level])
@@ -493,25 +566,54 @@ export function start(viewer, go, fallback, sound, reveal, followLine) {
     cancelAnimationFrame(timer)
     document.removeEventListener('visibilitychange',ambient)
     reduced.removeEventListener('change',ambient)
-    cancelAnimationFrame(frame)
     removeEventListener('resize',resize)
     fallback(new Error('WebGL context lost'))
   },{once:true})
   for(const video of document.querySelectorAll('video')){
     let callback
     video.onplaying=()=>{
-    showClip(video)
     function refresh(){
+      // Not before the first picture is there, or the TV blinks black.
+      showClip(video)
       if(!active || video.paused)return
       if(reduced.matches && !document.hidden && !frame)render()
       callback=video.requestVideoFrameCallback(refresh)
     }
     if(callback)video.cancelVideoFrameCallback(callback)
-    if(video.requestVideoFrameCallback)refresh()
+    if(video.requestVideoFrameCallback)callback=video.requestVideoFrameCallback(refresh)
+    else showClip(video)
     }
   }
-  // Compile every material in parallel, including the parts only seen indoors, then draw once.
-  const ready=renderer.compileAsync(scene,cam).catch(console.error).then(()=>{
+  // Most shaders are already on their way. As soon as one is linked, draw what uses it out of sight:
+  // the graphics driver then does its own part while the remaining shaders finish.
+  showClip(document.querySelector('video'))
+  const drawn=[]
+  scene.traverse(o=>{if(o.material&&o.layers.isEnabled(0))drawn.push(o)})
+  async function prime(){
+    renderer.compile({traverse:f=>drawn.forEach(f),traverseVisible(){}},cam,scene)
+    const usual=new Map(drawn.map(o=>[o,[o.visible,o.frustumCulled]]))
+    let waiting=drawn
+    while(waiting.length && active){
+      // Two shaders at a time, so the loader keeps moving.
+      const now=new Set(),shaders=new Set()
+      for(const o of waiting){
+        const {currentProgram}=renderer.properties.get(o.material)
+        if(!shaders.has(currentProgram) && (shaders.size>1 || !currentProgram.isReady()))continue
+        shaders.add(currentProgram)
+        now.add(o)
+      }
+      if(now.size){
+        for(const o of drawn){o.visible=now.has(o);o.frustumCulled=false}
+        renderer.shadowMap.needsUpdate=true
+        renderer.render(scene,cam)
+        waiting=waiting.filter(o=>!now.has(o))
+        for(const [o,[visible,culled]] of usual){o.visible=visible;o.frustumCulled=culled}
+      }
+      await new Promise(done=>setTimeout(done,8))
+    }
+    renderer.shadowMap.needsUpdate=true
+  }
+  const ready=prime().catch(console.error).then(()=>{
     compiled=true
     if(!active)return
     draw(current)
@@ -532,5 +634,15 @@ export function start(viewer, go, fallback, sound, reveal, followLine) {
     Object.assign(goals[0],defaults[0],{x:0,y:0})
     move(0,true)
   }
-  return {move,intro,ready,resetRoom(){Object.assign(goals[1],defaults[1],{x:0,y:0})},caption(track,playing,lines,cue,head){broadcast(track,playing,lines,cue,reduced.matches,head);if(active && reduced.matches)render()},light(){const mode=cycleLamp();render();return mode}}
+  function caption(track,playing,lines,cue,head){
+    // Scrolling is too small to see from across the room, and every step uploads the screen again.
+    broadcast(track,playing,lines,cue,reduced.matches || !!frame || level!==2 && level!==5,head)
+    if(active && reduced.matches)render()
+  }
+  function light(){
+    const mode=cycleLamp()
+    render()
+    return mode
+  }
+  return {move,intro,ready,caption,light,resetRoom(){Object.assign(goals[1],defaults[1],{x:0,y:0})}}
 }

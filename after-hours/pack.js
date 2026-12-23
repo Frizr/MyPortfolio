@@ -1,4 +1,4 @@
-import {AdditiveBlending,BufferAttribute,BufferGeometry,Color,FrontSide,Matrix3,Matrix4,Mesh,MeshBasicMaterial,MeshStandardMaterial,ShaderMaterial,Vector3} from 'three'
+import {AdditiveBlending,BufferAttribute,BufferGeometry,Color,FrontSide,Matrix3,Matrix4,Mesh,MeshBasicMaterial,ShaderMaterial} from 'three'
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js'
 
 // Hundreds of small still props cost a draw call and a material each. Fold them into a few
@@ -15,6 +15,8 @@ function kind(o){
   if(m.type==='MeshBasicMaterial')return 'lit'+m.toneMapped
   if(m.type==='MeshStandardMaterial'&&m.userData.half&&!m.normalMap&&!m.roughnessMap&&!m.envMap&&m.envMapIntensity===1&&!m.emissive.getHex())return 'solid'
 }
+// Parts that pack() replaces, so their own materials never reach the screen.
+export const packable=o=>!!kind(o)
 // Parts that share one material can share one mesh, unless it reads their own coordinates.
 function twin(o){
   const m=o.material
@@ -30,34 +32,39 @@ function fold(parts,solid){
   const make=size=>new Float32Array(vertices*size)
   const position=make(3),color=make(3),index=new Uint32Array(indices)
   const normal=solid&&make(3),spot=solid&&make(3),face=solid&&make(3),half=solid&&make(3),finish=solid&&make(2)
-  const p=new Vector3(),n=new Vector3(),turn=new Matrix3(),one=new Matrix4(),place=new Matrix4(),tint=new Color()
+  // Plain arrays: this runs over every corner of the room while the visitor waits.
+  const turn=new Matrix3(),one=new Matrix4(),place=new Matrix4(),tint=new Color()
   let v=0,k=0
   for(const o of parts)for(let copy=0;copy<(o.count??1);copy++){
-    const {position:at,normal:out}=o.geometry.attributes,m=o.material,list=o.geometry.index
+    const m=o.material,list=o.geometry.index?.array,batch=o.isInstancedMesh
+    const at=o.geometry.attributes.position.array,out=solid&&o.geometry.attributes.normal.array
     place.copy(o.matrix)
     tint.copy(m.color)
-    if(o.isInstancedMesh){
+    if(batch){
       o.getMatrixAt(copy,one)
       place.multiply(one)
       tint.multiply(new Color().fromBufferAttribute(o.instanceColor,copy))
     }
-    turn.getNormalMatrix(place)
-    const count=list?list.count:at.count
-    for(let i=0;i<count;i++)index[k++]=v+(list?list.getX(i):i)
-    for(let i=0;i<at.count;i++,v++){
-      p.fromBufferAttribute(at,i)
-      if(solid){
-        if(o.isInstancedMesh)p.applyMatrix4(one)
-        p.toArray(spot,v*3)
-        if(o.isInstancedMesh)p.fromBufferAttribute(at,i)
-        n.fromBufferAttribute(out,i).toArray(face,v*3)
-        n.applyMatrix3(turn).normalize().toArray(normal,v*3)
-        m.userData.half.toArray(half,v*3)
-        finish[v*2]=m.metalness
-        finish[v*2+1]=m.roughness
-      }
-      p.applyMatrix4(place).toArray(position,v*3)
-      tint.toArray(color,v*3)
+    const e=place.elements,l=one.elements,t=turn.getNormalMatrix(place).elements,h=m.userData.half
+    const corners=at.length/3,count=list?list.length:corners
+    for(let i=0;i<count;i++)index[k++]=v+(list?list[i]:i)
+    for(let i=0;i<corners;i++,v++){
+      const a=i*3,b=v*3,x=at[a],y=at[a+1],z=at[a+2]
+      position[b]=e[0]*x+e[4]*y+e[8]*z+e[12]
+      position[b+1]=e[1]*x+e[5]*y+e[9]*z+e[13]
+      position[b+2]=e[2]*x+e[6]*y+e[10]*z+e[14]
+      color[b]=tint.r;color[b+1]=tint.g;color[b+2]=tint.b
+      if(!solid)continue
+      spot[b]=batch?l[0]*x+l[4]*y+l[8]*z+l[12]:x
+      spot[b+1]=batch?l[1]*x+l[5]*y+l[9]*z+l[13]:y
+      spot[b+2]=batch?l[2]*x+l[6]*y+l[10]*z+l[14]:z
+      const nx=face[b]=out[a],ny=face[b+1]=out[a+1],nz=face[b+2]=out[a+2]
+      const p=t[0]*nx+t[3]*ny+t[6]*nz,q=t[1]*nx+t[4]*ny+t[7]*nz,r=t[2]*nx+t[5]*ny+t[8]*nz
+      const size=1/(Math.sqrt(p*p+q*q+r*r)||1)
+      normal[b]=p*size;normal[b+1]=q*size;normal[b+2]=r*size
+      half[b]=h.x;half[b+1]=h.y;half[b+2]=h.z
+      finish[v*2]=m.metalness
+      finish[v*2+1]=m.roughness
     }
   }
   const g=new BufferGeometry()
@@ -96,8 +103,7 @@ function flares(parts){
   return whole
 }
 // groups: lists of parts that are shown and hidden together. moving: parts that change.
-export function pack(scene,groups,moving,age){
-  const solid=age(new MeshStandardMaterial({vertexColors:true,metalness:1,roughness:1}),undefined,true)
+export function pack(scene,groups,moving,solid){
   const lit={true:new MeshBasicMaterial({vertexColors:true}),false:new MeshBasicMaterial({vertexColors:true,toneMapped:false})}
   // Drawn first, depth only: hidden surfaces are then rejected before their costly shading.
   const outline=new MeshBasicMaterial({colorWrite:false})

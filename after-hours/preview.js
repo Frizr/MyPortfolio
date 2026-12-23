@@ -279,7 +279,7 @@ function nextClip(){
   currentVideo=previous===videos[0]?videos[1]:videos[0]
   previous?.pause()
   if(!currentVideo.src)prepare(currentVideo)
-  currentVideo.play().catch(error=>{if(error.name!=='AbortError')hint(text('TV playback unavailable','Video TV tidak tersedia'))})
+  currentVideo.play().catch(error=>{if(stage>0&&error.name!=='AbortError')hint(text('TV playback unavailable','Video TV tidak tersedia'))})
   prepare(currentVideo===videos[0]?videos[1]:videos[0])
 }
 for(const video of videos)video.onended=()=>{
@@ -335,7 +335,7 @@ let progress=0,loaded=6,booted=false
 addEventListener('loading',e=>{loaded=Math.max(loaded,25+60*e.detail)})
 function advance(){
   if(boot.hidden)return
-  progress=Math.min(loaded,progress+Math.max(.35,(loaded-progress)*(booted?.24:.11)))
+  progress=Math.min(loaded,progress+Math.max(booted?2:.35,(loaded-progress)*(booted?.3:.11)))
   const whole=Math.floor(progress)
   $('percent').textContent=whole
   $('block').setAttribute('aria-valuenow',whole)
@@ -376,6 +376,9 @@ import('./camera.js').then(async({start})=>{
   }
   desk.classList.remove('standalone')
   await Promise.race([camera.ready,new Promise(done=>setTimeout(done,30000))])
+  // Start the video decoder now, not in the middle of walking in.
+  nextClip()
+  currentVideo.addEventListener('playing',()=>{if(stage===0)currentVideo.pause()},{once:true})
   loaded=100
   booted=true
 }).catch(fallback)

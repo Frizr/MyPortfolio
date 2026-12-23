@@ -1,7 +1,7 @@
 import * as T from 'three'
 import {cityWindow} from './skyline.js'
 import {breathe,fill} from './air.js'
-import {PICK_LAYER} from './pack.js'
+import {PICK_LAYER,packable} from './pack.js'
 import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js'
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js'
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js'
@@ -40,6 +40,12 @@ T.ShaderChunk.lights_fragment_begin=T.ShaderChunk.lights_fragment_begin.replaceA
 T.ShaderChunk.shadowmap_pars_fragment=T.ShaderChunk.shadowmap_pars_fragment.replace('texture( shadowMap, vec4( direction, dp ) )','textureGrad( shadowMap, vec4( direction, dp ), vec3( 0. ), vec3( 0. ) )')
 const r=new T.WebGLRenderer({alpha:true,antialias:true,stencil:true,preserveDrawingBuffer:studio})
 if(studio)r.setSize(2400,1800,false)
+// Resizing later throws the first buffer away, so start at the size the page will use.
+else{
+  r.setPixelRatio(Math.min(1.65,devicePixelRatio,Math.sqrt(1800000/(innerWidth*innerHeight))))
+  r.setSize(innerWidth,innerHeight,false)
+}
+r.debug.checkShaderErrors=import.meta.env.DEV
 r.toneMapping=T.CustomToneMapping;r.toneMappingExposure=1.27
 r.shadowMap.enabled=true;r.shadowMap.type=T.PCFShadowMap
 const scene=new T.Scene(),cam=new T.PerspectiveCamera(27,4/3,.1,60)
@@ -47,8 +53,8 @@ cam.position.setFromSphericalCoords(18.8,Math.PI/2-.43,.14)
 cam.position.y+=.91
 cam.lookAt(0,.91,0)
 // Building the room in one go freezes the loader, so let the page draw between parts.
-const pause=()=>new Promise(done=>setTimeout(done))
-await pause()
+const pause=()=>{warm();return new Promise(done=>setTimeout(done))}
+await new Promise(done=>setTimeout(done))
 const pi=Math.PI,black=0x131928,steel=0x495065,wood=0x555d6b,rust=0x9c4419,orange=0xff813d,ivory=0xffebc3,cyan=0x6aeaff,pink=0xff2661
 let seed=42
 const rand=()=>((seed=seed*16807%2147483647)/2147483647)
@@ -56,6 +62,11 @@ function surface(name,color,roughness,strength){
   return new T.MeshStandardMaterial({color,roughness,map:surfaces[name+'_diff']??null,
     normalMap:surfaces[name+'_nor_gl'],normalScale:new T.Vector2(strength,strength),roughnessMap:surfaces[name+'_rough']})
 }
+// A white picture changes nothing on screen, but lets materials without one share a shader with
+// those that have one. Every shader less is a shorter wait.
+const white=new T.DataTexture(new Uint8Array([255,255,255,255]),1,1)
+white.needsUpdate=true
+export const blank=(material,...slots)=>{for(const slot of slots)material[slot]??=white;return material}
 const concrete=surface('concrete_wall_004',0xa4a0b6,.95,.75)
 const cloth=color=>surface('fabric_pattern_07',color,1,.46)
 const yellow=0xf2d51c,leather=0x2b2c33,enamel=0x2f6a70
@@ -186,7 +197,11 @@ function gas(color,rad,...pts){
 }
 const halo=tex(128,128,c=>{const g=c.createRadialGradient(64,64,0,64,64,64);g.addColorStop(0,'#fff');g.addColorStop(.25,'#ffffff48');g.addColorStop(1,'#ffffff00');c.fillStyle=g;c.fillRect(0,0,128,128)})
 function glow(x,y,z,color,w,h,opacity=.5){const s=new T.Sprite(new T.SpriteMaterial({map:halo,color,transparent:true,opacity,depthWrite:false,blending:T.AdditiveBlending}));s.position.set(x,y,z);s.scale.set(w,h,1);scene.add(s)}
-function lamp(x,y,z,c,n,d,shadow=false){const l=new T.PointLight(c,n,d,1.8);l.position.set(x,y,z);l.castShadow=shadow;const size=studio?1024:512;l.shadow.mapSize.set(size,size);l.shadow.bias=-.0004;l.shadow.normalBias=.012;l.shadow.radius=4;scene.add(l)}
+// Lamps that move, follow the TV, cast shadows or mirror sharply in the wet floor stay live;
+// the rest wait here for the air map.
+const still=[]
+function lamp(x,y,z,c,n,d,shadow=false){const l=new T.PointLight(c,n,d,1.8);l.position.set(x,y,z);l.castShadow=shadow;const size=studio?1024:512;l.shadow.mapSize.set(size,size);l.shadow.bias=-.0004;l.shadow.normalBias=.012;l.shadow.radius=4;if(shadow||c===0xff2a1c)scene.add(l);else still.push(l)}
+let reflect
 // Night-city surroundings for reflections: red and cyan signage outside, one warm lamp inside.
 {
   const night=new T.Scene(),panel=(color,power,x,y,z,w,h)=>{
@@ -198,18 +213,52 @@ function lamp(x,y,z,c,n,d,shadow=false){const l=new T.PointLight(c,n,d,1.8);l.po
   panel(0xff9a4a,9,-5,2.4,-1,.6,2.6);panel(0xffb52e,3,-4,.3,4,2.6,.5)
   panel(0x59e4ff,5,4.5,.2,3.5,2.6,.4);panel(0x8ea6ff,2.2,0,5.5,1,3,.5)
   panel(0xffc27a,2.5,5,2.6,0,.4,2)
-  const pmrem=new T.PMREMGenerator(r)
-  scene.environment=pmrem.fromScene(night,.02).texture
+  // First pass only starts the shaders; the picture follows once they are linked in the background.
+  const pmrem=new T.PMREMGenerator(r),draw=r.render
+  r.render=(...view)=>r.compile(...view)
+  const target=pmrem.fromScene(night,.02)
+  r.render=draw
+  reflect=()=>{
+    pmrem._allocateTarget=()=>target
+    pmrem.fromScene(night,.02)
+    pmrem.dispose()
+  }
+  scene.environment=target.texture
   scene.environmentIntensity=.52
   // A per-material intensity only applies when the map is set on the material itself.
   concrete.envMap=scene.environment
-  pmrem.dispose()
 }
 scene.add(new T.HemisphereLight(0x9dbccb,0x37343a,.32))
 lamp(-2.28,1.48,-1.49,0xff8836,5,4.4,true);lamp(1.3,2.05,-2.06,0x3bbcc4,3.1,5,true)
 lamp(-.3,1.6,-2.25,0xff2a1c,1.9,4);lamp(.32,1.29,-1.57,0xff923e,1.25,2.2)
 lamp(3,1,1.3,0xff3a1f,1.3,3)
+lamp(.44,.46,-1.98,0xff2a1c,.7,3.33)
 const key=new T.DirectionalLight(0x9ebdff,.5);key.position.set(4,7,4);scene.add(key)
+const spill=new T.PointLight(0x649aff,0,2.8,1.7)
+spill.position.set(2.51,1.52,-.48)
+const sweep=new T.PointLight(0x63cfff,1,4.6,1.7)
+sweep.position.set(0,1.24,-1.15)
+scene.add(spill,sweep)
+// Shaders take longer than the room. With every live light in place, each new material can start
+// compiling on other threads while the next part is built.
+export const solid=age(new T.MeshStandardMaterial({vertexColors:true,metalness:1,roughness:1}),undefined,true)
+const started=new Set()
+export function warm(){
+  const fresh=[]
+  scene.traverse(o=>{
+    if(!o.material||started.has(o)||!o.layers.isEnabled(0))return
+    started.add(o)
+    if(!packable(o))fresh.push(o)
+  })
+  r.compile({traverse:f=>fresh.forEach(f),traverseVisible(){}},cam,scene)
+}
+{
+  const one=new T.BufferGeometry()
+  one.setAttribute('color',new T.Float32BufferAttribute(3,3))
+  const first=new T.Mesh(one,solid)
+  first.receiveShadow=true
+  r.compile(first,cam,scene)
+}
 // Solid under the apartment, then dissolves into the page's night so no edge or horizon shows.
 const roof=new T.MeshStandardMaterial({color:0x232c42,roughness:.6,envMap:scene.environment,envMapIntensity:.14})
 roof.onBeforeCompile=shader=>{
@@ -416,16 +465,16 @@ for(const z of [-.85,1.29]){
 // Three unrelated cushions: strapped tarp bolster, inflatable PVC, printed crash pad.
 const bolster=mesh(new T.CapsuleGeometry(.115,.36,8,28),rust,-2.27,.62,-.52);bolster.rotation.x=pi/2;bolster.rotation.z=.2
 for(const dz of [-.12,.12])mesh(new T.TorusGeometry(.117,.008,8,36),black,-2.27-dz*.2,.62,-.52+dz)
-const pvc=box(new T.MeshStandardMaterial({color:0x2fc4d8,transparent:true,opacity:.5,roughness:.06,metalness:.1,emissive:0x0b5a68,emissiveIntensity:.5}),-2.2,.67,.3,.17,.36,.4,.082)
+const pvc=box(new T.MeshStandardMaterial({map:white,color:0x2fc4d8,transparent:true,opacity:.5,roughness:.06,metalness:.1,emissive:0x0b5a68,emissiveIntensity:.5}),-2.2,.67,.3,.17,.36,.4,.082)
 pvc.rotation.set(.12,0,.42);pvc.castShadow=false
-const seam=mesh(new T.TorusGeometry(.2,.006,6,40),new T.MeshStandardMaterial({color:0x9ff2ff,roughness:.2,transparent:true,opacity:.8}),-2.2,.67,.3)
+const seam=mesh(new T.TorusGeometry(.2,.006,6,40),new T.MeshStandardMaterial({map:white,color:0x9ff2ff,roughness:.2,transparent:true,opacity:.8}),-2.2,.67,.3)
 seam.scale.set(1,.92,1);seam.rotation.set(0,pi/2,0);seam.rotateX(-.42)
 const pad=box(black,-2.19,.66,.95,.1,.34,.5,.03);pad.rotation.z=.4
 const badge=print(-2.139,.677,.95,.42,.26,tex(420,260,(c,w,h)=>{c.fillStyle='#d8bd1d';c.fillRect(0,0,w,h);c.fillStyle='#11141b';c.font='italic 900 150px Arial';c.fillText('KURO',14,150,392);c.font='bold 38px monospace';c.fillText('IMPACT GEL 04',24,218)}))
-badge.material=new T.MeshStandardMaterial({map:badge.material.map,roughness:.6});badge.rotation.set(0,pi/2,0);badge.rotateX(-.4)
+badge.material=new T.MeshStandardMaterial({map:badge.material.map,roughness:.6,emissiveMap:white});badge.rotation.set(0,pi/2,0);badge.rotateX(-.4)
 // Table: a gutted equipment case with its status display still running under smoked glass.
 box(black,-1,.205,.15,.46,.33,.9,.018);box(steel,-1,.405,.15,.64,.05,1.16,.012)
-mesh(new T.BoxGeometry(.54,.012,1.04),new T.MeshStandardMaterial({color:0x07090d,roughness:.09,metalness:.3}),-1,.436,.15)
+mesh(new T.BoxGeometry(.54,.012,1.04),blank(new T.MeshStandardMaterial({color:0x07090d,roughness:.09,metalness:.3}),'map','emissiveMap'),-1,.436,.15)
 const readout=mesh(new T.PlaneGeometry(.5,1),new T.MeshBasicMaterial({transparent:true,opacity:.34,depthWrite:false,blending:T.AdditiveBlending,map:tex(256,512,(c,w,h)=>{
   c.strokeStyle='#3d8f96';c.lineWidth=1.5
   for(let i=0;i<34;i++)c.strokeRect(20+Math.floor(rand()*8)*27,30+Math.floor(rand()*15)*30,14+rand()*44,12+rand()*50)
@@ -461,6 +510,22 @@ glow(-2.3,1.25,-1.4,orange,1.15,2.5,.42)
 const floorLamp=scene.children.slice(shadeStart)
 floorLamp.forEach(o=>o.userData.action='lamp')
 const leaves=[],breeze={value:0}
+// Every leaf turns about its own stem in the vertex shader, so one mesh holds a whole kind.
+function sway(material){
+  material.onBeforeCompile=shader=>{
+    breathe(shader)
+    shader.uniforms.breeze=breeze
+    shader.vertexShader=shader.vertexShader.replace('#include <common>',`#include <common>
+      attribute vec4 stem;attribute float turn;uniform float breeze;
+      vec3 swing(vec3 v,vec3 a,float r){return v*cos(r)+cross(a,v)*sin(r)+a*dot(a,v)*(1.-cos(r));}`)
+      .replace('#include <beginnormal_vertex>',`#include <beginnormal_vertex>
+      vec3 hingeAxis=vec3(sin(stem.w),0.,cos(stem.w));
+      float bend=.03*sin(breeze*1.1+turn*.7)+.012*sin(breeze*2.3+turn);
+      objectNormal=swing(objectNormal,hingeAxis,bend);`)
+      .replace('#include <begin_vertex>','#include <begin_vertex>\ntransformed=stem.xyz+swing(position-stem.xyz,hingeAxis,bend);')
+  }
+  return material
+}
 // Engineered cuttings in sealed hydroponic tubes: dark blades, luminous sap, their own grow light.
 const veins=tex(128,256,c=>{
   c.fillStyle='#000';c.fillRect(0,0,128,256)
@@ -472,8 +537,8 @@ const veins=tex(128,256,c=>{
   for(let i=0;i<70;i++){c.globalAlpha=rand();c.fillStyle='#fff';c.fillRect(rand()*128,rand()*256,2,2)}
 })
 const saps=[0x25d9b0,0xd9368a]
-const skins=saps.map(sap=>new T.MeshStandardMaterial({color:0x0f2626,roughness:.28,emissive:sap,emissiveMap:veins,emissiveIntensity:1.7,side:T.DoubleSide}))
-const tube=new T.MeshStandardMaterial({color:0xa9d6dc,transparent:true,opacity:.14,roughness:.06,metalness:.2,depthWrite:false})
+const skins=saps.map(sap=>new T.MeshStandardMaterial({color:0x0f2626,roughness:.28,emissive:sap,emissiveMap:veins,emissiveIntensity:1.7,side:T.DoubleSide})).map(sway)
+const tube=new T.MeshStandardMaterial({map:white,color:0xa9d6dc,transparent:true,opacity:.14,roughness:.06,metalness:.2,depthWrite:false})
 function plant(x,y,z,s,kind=0){
   const a=.2*s,h=.98*s,sap=saps[kind]
   cyl(black,x,y+.07*s,z,1.12*a,.14*s,1.2*a);cyl(steel,x,y+.15*s,z,1.05*a,.022*s)
@@ -481,7 +546,7 @@ function plant(x,y,z,s,kind=0){
   cyl(kind?0xff9fd0:0xc8fff0,x,y+h-.061*s,z,.66*a,.006*s,.66*a,true)
   for(let i=0;i<3;i++)cyl(steel,x+Math.sin(i*2.094+.5)*a*1.03,y+h/2,z+Math.cos(i*2.094+.5)*a*1.03,.007*s,h-.1*s)
   const glassTube=mesh(new T.CylinderGeometry(a,a,h-.2*s,32,1,true),tube,x,y+h/2+.05*s,z)
-  const feed=mesh(new T.CylinderGeometry(.95*a,.95*a,.13*s,32),new T.MeshStandardMaterial({color:0x0a1a1c,emissive:sap,emissiveIntensity:.13,transparent:true,opacity:.72,roughness:.08}),x,y+.226*s,z)
+  const feed=mesh(new T.CylinderGeometry(.95*a,.95*a,.13*s,32),new T.MeshStandardMaterial({map:white,color:0x0a1a1c,emissive:sap,emissiveIntensity:.13,transparent:true,opacity:.72,roughness:.08}),x,y+.226*s,z)
   glassTube.castShadow=feed.castShadow=false
   neon(sap,x,y+.07*s,z+1.18*a,.07*s,.012*s,.006);neon(sap,x+1.18*a,y+.07*s,z,.006,.012*s,.07*s)
   pipe(black,.009*s,[x-.8*a,y+h,z-.8*a],[x-1.5*a,y+.8*h,z-1.2*a],[x-1.4*a,y+.3*h,z-1.2*a],[x-1.05*a,y+.07*s,z-.6*a])
@@ -552,7 +617,7 @@ function crops(x,y,z){
   }
   neon(0x37ffb0,x-.2,y+.04,z+.122,.05,.012,.004)
 }
-const lettuce=[0x3f8f4a,0x7a2c66].map(color=>new T.MeshStandardMaterial({color,roughness:.45,side:T.DoubleSide,emissive:color,emissiveIntensity:.12}))
+const lettuce=[0x3f8f4a,0x7a2c66].map(color=>new T.MeshStandardMaterial({color,roughness:.45,side:T.DoubleSide,emissive:color,emissiveIntensity:.12,emissiveMap:white})).map(sway)
 function fibre(x,y,z){
   box(black,x,y+.03,z,.17,.06,.17,.008)
   for(let i=0;i<3;i++)pipe([steel,black,rust][i],.008,[x+Math.cos(i*2.1)*.02,y+.05,z+Math.sin(i*2.1)*.02],[x+.02-i*.02,y+.11,z+.02],[x+Math.cos(i*2.1+2)*.02,y+.17,z+Math.sin(i*2.1+2)*.02])
@@ -575,7 +640,7 @@ box(black,2.32,.39,-1.8,.58,.76,.7,.024)
 for(let j=0;j<3;j++)box(steel,2.32,.16+j*.225,-1.44,.52,.205,.025,.015)
 const monitors=[]
 function monitor(x,y,w,h,ang){
-if(ang===0){display.traverse(o=>{if(o.isMesh&&o.name!=='screen')o.material.color.multiplyScalar(.3)});display.position.set(x,.825,-1.96);scene.add(display)}
+if(ang===0){display.traverse(o=>{if(!o.isMesh)return;blank(o.material,'map','emissiveMap');if(o.name!=='screen')o.material.color.multiplyScalar(.3)});display.position.set(x,.825,-1.96);scene.add(display)}
 else box(black,x,y,-1.96,w,h,.064,.022).rotation.y=ang
 const panel=print(x+Math.sin(ang)*.035,y,-1.96+Math.cos(ang)*.035,w-.033,h-.033,tex(800,Math.round(800*h/w),(c,W,H)=>{
 c.fillStyle='#0a1834';c.fillRect(0,0,W,H);c.fillStyle='#224c6b';c.fillRect(0,0,W,H*.06)
@@ -593,9 +658,6 @@ neon(cyan,1.51,1.086,-1.929,.021,.003,.003)
 for(let i=0;i<5;i++)box(steel,1.37+i*.023,1.077,-1.944,.016,.005,.012)
 for(const x of [1.056,1.831])pipe(black,.006,[x,1.21,-2.008],[x-.105,.94,-2.09],[x-.04,.84,-2.14],[2.2,.84,-2.14])
 // Wall-mounted TV, on the interior-only side of the cutaway.
-const spill=new T.PointLight(0x649aff,0,2.8,1.7)
-spill.position.set(2.51,1.52,-.48)
-scene.add(spill)
 const tvStart=scene.children.length
 // LED tape around the panel: a 16×9 copy of the current video frame colours every point of the edge.
 // The copies are made ahead of time by leds.cjs; reading them back from a playing video stalls the GPU.
@@ -658,7 +720,7 @@ function illuminateTV(t){
   tint.setRGB(...sum)
   const peak=Math.max(.02,...sum)
   spill.color.copy(tint).multiplyScalar(1/peak)
-  spill.intensity=1.5*Math.min(1,peak*2.2)
+  spill.intensity=1.5*Math.min(1,peak*2.2)*(tv.userData.shown??1)
 }
 box(black,2.91,1.56,-.48,.105,.978,1.7,.026)
 const tv=print(2.855,1.56,-.48,1.64,.9225,tex(1280,720,()=>{}),-pi/2)
@@ -848,10 +910,9 @@ for(const [x,z,w,d,y] of [[-2.2,.2,1.95,3.9,.029],[-1,.15,1.6,1.8,.03],[1.4,-.76
  const sh=mesh(new T.PlaneGeometry(w,d),new T.MeshBasicMaterial({map:halo,color:0x030310,transparent:true,opacity:.94,depthWrite:false}),x,y,z,true);sh.rotation.x=-pi/2
 }
 lamp(-1.86,1.53,-.48,0xff8f44,1.95,2.9)
-lamp(.44,.46,-1.98,0xff2a1c,.7,3.33)
 
 glow(-2.06,1.92,-1,orange,1.95,1.95,.54)
-const warmth=scene.children.filter(o=>o.isPointLight && [0xff8836,0xff8f44,0xff722b,0xff923e].includes(o.color.getHex()))
+const warmth=[...scene.children,...still].filter(o=>o.isPointLight && [0xff8836,0xff8f44,0xff722b,0xff923e].includes(o.color.getHex()))
 const halos=[floorLamp.at(-1),deskLamp.at(-1),scene.children.at(-1)]
 for(const o of warmth)o.userData.base=o.intensity
 for(const o of halos)o.userData.base=o.material.opacity
@@ -900,9 +961,6 @@ for(const x of [.368,.451])cyl(steel,x,.912,-1.39,.031,.035).rotation.x=pi/2
 pipe(steel,.003,[.15,1.07,-1.53],[.11,1.21,-1.53],[.055,1.38,-1.53])
 scene.children.slice(radioStart).forEach(o=>o.userData.action='radio')
 const dial=neon(cyan,.409,.966,-1.396,.137,.004,.003)
-const sweep=new T.PointLight(0x63cfff,1,4.6,1.7)
-sweep.position.set(0,1.24,-1.15)
-scene.add(sweep)
 let hover=''
 export function highlight(action){hover=action}
 animateRoom(0)
@@ -997,20 +1055,16 @@ neon(cyan,-2.876,.86,-1.9,.006,.012,.05);neon(orange,-2.876,.86,-2.02,.006,.012,
 const mirror=mesh(new T.PlaneGeometry(6.4,3),new T.MeshBasicMaterial({map:halo,color:0xff2f8e,transparent:true,opacity:.3,depthWrite:false,blending:T.AdditiveBlending}),0,-.415,3.5,true)
 mirror.rotation.x=-pi/2
 await pause()
-// Lamps that move, follow the TV, cast shadows or mirror sharply in the wet floor stay live;
-// the rest go into the air map.
 {
-  const still=scene.children.filter(o=>o.isPointLight&&!o.castShadow&&o!==spill&&o!==sweep&&o.color.getHex()!==0xff2a1c)
   const dimmed=still.filter(o=>warmth.includes(o))
   for(const o of dimmed){o.intensity=o.userData.base;warmth.splice(warmth.indexOf(o),1)}
   pour=fill(still.filter(o=>!dimmed.includes(o)),dimmed)
   pour(dim[0])
-  scene.remove(...still)
 }
+reflect()
 export {r as renderer,scene,monitors}
 // Parts that turn, sway or change colour, so they keep their own mesh.
 export const moving=new Set([...fans,...steam,...directory,...monitors,...halos,floorLamp[2],deskLamp[3],dial,tv])
-// Every leaf turns about its own stem in the vertex shader, so one mesh holds a whole kind.
 for(const material of new Set(leaves.map(o=>o.material))){
   const parts=leaves.filter(o=>o.material===material)
   const whole=new T.Mesh(mergeGeometries(parts.map(o=>{
@@ -1021,18 +1075,6 @@ for(const material of new Set(leaves.map(o=>o.material))){
     shape.setAttribute('turn',new T.Float32BufferAttribute(new Array(count).fill(leaves.indexOf(o)),1))
     return shape
   })),material)
-  material.onBeforeCompile=shader=>{
-    breathe(shader)
-    shader.uniforms.breeze=breeze
-    shader.vertexShader=shader.vertexShader.replace('#include <common>',`#include <common>
-      attribute vec4 stem;attribute float turn;uniform float breeze;
-      vec3 swing(vec3 v,vec3 a,float r){return v*cos(r)+cross(a,v)*sin(r)+a*dot(a,v)*(1.-cos(r));}`)
-      .replace('#include <beginnormal_vertex>',`#include <beginnormal_vertex>
-      vec3 hingeAxis=vec3(sin(stem.w),0.,cos(stem.w));
-      float bend=.03*sin(breeze*1.1+turn*.7)+.012*sin(breeze*2.3+turn);
-      objectNormal=swing(objectNormal,hingeAxis,bend);`)
-      .replace('#include <begin_vertex>','#include <begin_vertex>\ntransformed=stem.xyz+swing(position-stem.xyz,hingeAxis,bend);')
-  }
   whole.castShadow=whole.receiveShadow=true
   whole.raycast=()=>{}
   scene.add(whole)
