@@ -34,6 +34,10 @@ Pembuka mengikuti alur [Jesse's Ramen](https://www.jesse-zhou.com/) (latar hitam
 
 LED di belakang TV membaca bingkai video berukuran 16×9 setiap 90 ms, lalu mewarnai tepi panel per titik. Pratinjau CV memakai `<dialog id="reader">`.
 
+## Preview link dan ikon
+
+`share.jpg` (1200 × 630) muncul saat link dibagikan; `vite.config.ts` mengubah alamatnya jadi URL penuh saat build. Ganti domain di sana dan di `index.html` bila alamat situs berubah. `icon.svg` untuk tab browser, `icon-180.png` untuk layar utama iPhone.
+
 ## Mengubah gambar
 
 1. Ubah `room.js` untuk komposisi, cahaya, material dan ilustrasi kota. Untuk perubahan monitor utama saja, dari folder ini jalankan `npx --yes sculta-3d@0.4.7 eval --strict --scene --out monitor.glb monitor.sculta`. Pertahankan nama `screen`. Satuan sumber mm, GLB meter.

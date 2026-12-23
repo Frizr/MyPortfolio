@@ -12,7 +12,8 @@ const early: Plugin = {
         const as = /(concrete|fabric)[^/]*\.webp$/.test(file.fileName) ? 'image' : /\.glb$/.test(file.fileName) ? 'fetch' : ''
         return as ? [`<link rel="preload" as="${as}" crossorigin href="/${file.fileName}">`] : []
       })
-      return html.replace('<!-- apartment -->', links.join('\n'))
+      // Link previews in chat apps and social feeds only accept a full address.
+      return html.replace('<!-- apartment -->', links.join('\n')).replace('"og:image" content="', '$&https://frizalrisk.vercel.app')
     },
   },
 }
