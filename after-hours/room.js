@@ -6,6 +6,8 @@ import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js'
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js'
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js'
 import monitorUrl from './monitor.glb?url'
+import {dusk,orbit} from './ascii.js'
+import {hologram} from './hologram.js'
 import ledsUrl from './leds.png?url'
 const files=import.meta.glob(['./materials/concrete*.webp','./materials/fabric*.webp'],{eager:true,import:'default',query:'?url'})
 const loader=new T.TextureLoader()
@@ -423,9 +425,12 @@ for(let i=0;i<5;i++)box(steel,0,2.77-i*.047,-2.32,5.68,.023,.13).rotation.x=.23
 for(let i=0;i<4;i++)pipe(i===2?wood:steel,.036,[-2.86,2.62+i*.085,2.5],[-2.86,2.62+i*.085,-1.7],[-2.78,2.6+i*.085,-2.17],[-2.32,2.59+i*.085,-2.2])
 for(const z of [-1.7,0,1.96,2.46])box(black,-2.85,2.74,z,.17,.45,.065)
 neon(orange,-2.87,2.47,.2,.045,.029,3.56)
+const posterTime={value:0}
 for(const z of [-.66,.18]){box(black,-2.9,1.74,z,.075,1.08,.77)
-const poster=print(-2.855,1.74,z,.69,1,tex(360,520,(c,w,h)=>{c.fillStyle='#181326';c.fillRect(0,0,w,h);c.fillStyle=z<0?'#fc6338':'#349fa8';c.beginPath();c.arc(180,205,144,0,7);c.fill();for(let i=0;i<42;i++){c.fillStyle='#141429';c.fillRect(i*9,180+rand()*176,10,280)}c.fillStyle='#ffdda7';c.font='bold 46px Arial';c.fillText(z<0?'DUSK FM':'VOID / 99',16,488)}),pi/2)
-poster.material=new T.MeshStandardMaterial({map:poster.material.map,roughness:.55,emissive:0xffffff,emissiveMap:poster.material.map,emissiveIntensity:.1})
+// Keeps the seeded order for everything placed after the posters.
+for(let i=0;i<42;i++)rand()
+const poster=print(-2.855,1.74,z,.69,1,null,pi/2)
+poster.material=(z<0?dusk:orbit)(tex,posterTime)
 if(z<0)poster.userData.action='radio'}
 // Lounge
 const loungeStart=scene.children.length
@@ -486,7 +491,23 @@ row(9,i=>[steel,-.768,.12+i*.026,.15,.01,.01,.62])
 // Braindance wreath with its shards; calls run on implants, so no handset.
 const wreath=mesh(new T.TorusGeometry(.098,.013,12,44,pi*1.55),steel,-.95,.475,.33);wreath.rotation.set(-pi/2,0,.9)
 for(let i=0;i<6;i++){const a=.9+i*.9;box(black,-.95+Math.cos(a)*.098,.478,.33-Math.sin(a)*.098,.036,.03,.036,.007);neon(i%2?pink:cyan,-.95+Math.cos(a)*.098,.4945,.33-Math.sin(a)*.098,.013,.003,.013)}
-pipe(black,.005,[-.86,.47,.36],[-.8,.455,.45],[-.88,.452,.55],[-1.02,.45,.6])
+pipe(black,.005,[-.86,.47,.36],[-.8,.455,.45],[-.815,.456,.5],[-.85,.468,.54])
+// The wreath feeds a pocket projector: puck, lens ring, three emitter claws and the city it plays.
+{
+  const x=-.905,z=.555
+  mesh(new T.CylinderGeometry(.07,.082,.026,6),black,x,.457,z)
+  cyl(steel,x,.474,z,.052,.01);cyl(cyan,x,.48,z,.034,.004,.034,true);cyl(black,x,.483,z,.022,.005)
+  for(let i=0;i<3;i++){
+    const a=pi/6+i*pi*2/3,u=x+Math.sin(a)*.066,w=z+Math.cos(a)*.066
+    const claw=box(steel,u,.487,w,.014,.046,.014,.003);claw.rotation.set(Math.cos(a)*.35,0,-Math.sin(a)*.35)
+    neon(i?cyan:pink,u+Math.sin(a)*.008,.511,w+Math.cos(a)*.008,.009,.005,.009)
+  }
+  neon(orange,x-.03,.4635,z+.068,.012,.004,.004)
+  const {block,beam}=hologram(posterTime)
+  for(const part of block){part.position.set(x,.592,z);scene.add(part)}
+  beam.position.set(x,.535,z);scene.add(beam)
+  glow(x,.66,z,cyan,.46,.46,.16)
+}
 for(let i=0;i<3;i++){const o=box([rust,black,steel][i],-1.17+i*.012,.45+i*.0075,.52-i*.05,.075,.007,.034);o.rotation.y=.4+i*.5}
 cyl(0x30343b,-.98,.52,-.09,.058,.153);cyl(black,-.98,.599,-.09,.049,.004)
 const steam=Array.from({length:9},()=>{
@@ -931,7 +952,7 @@ export function animateRoom(t,signal=0){
   for(const halo of halos)halo.material.opacity=halo.userData.base*amount
   floorLamp[2].material.color.setHex(0xff8a3c).multiplyScalar(.06+amount)
   deskLamp[3].material.color.setHex(ivory).multiplyScalar(.04+amount)
-  breeze.value=t
+  breeze.value=posterTime.value=t
   fans.forEach((o,i)=>o.rotation.y=t*(2.9+i*.33))
   steam.forEach((o,i)=>{
     const u=(t*.42+i/steam.length)%1
