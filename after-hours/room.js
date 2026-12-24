@@ -1021,7 +1021,11 @@ script.material.color.setScalar(1.25)
 lamp(-2.5,1.85,1.42,0xff3a26,1.5,2.7)
 gas(0xff1a2c,.009,[-2.86,2.93,-2.28],[2.86,2.93,-2.28]);gas(0x18b7d8,.006,[.2,.05,-2.33],[2.88,.05,-2.33])
 gas(cyan,.009,[.06,.735,-1.35],[2.66,.735,-1.35]);gas(0xffb81c,.006,[-2.92,.05,-.98],[-2.92,.05,1.42])
+// This one hangs under the shelf on the side wall, so it leaves with the wall in the cutaway.
+const underShelf=scene.children.length
 gas(0xff5a1f,.008,[2.93,.62,-1.18],[2.93,.62,.34])
+interior.push(...scene.children.slice(underShelf))
+interior.forEach(o=>o.visible=false)
 for(const z of [-2.31,2.44])gas(0xff1a2c,.007,[-2.94,.12,z],[-2.94,2.9,z])
 decal(-.12,2.1,-2.647,.9,.9,pi,512,512,(c,w,h)=>{
   c.fillStyle='#f2d51c';c.beginPath();c.moveTo(256,30);c.lineTo(490,440);c.lineTo(22,440);c.fill()
