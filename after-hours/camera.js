@@ -261,10 +261,20 @@ export function start(viewer, go, fallback, sound, reveal, followLine) {
   function ambient() {
     cancelAnimationFrame(timer)
     if(!active || document.hidden)return
-    if(reduced.matches){hoverX=hoverY=0;settle();return}
+    if(reduced.matches){
+      hoverX=hoverY=0
+      // Nothing steps a move from here on, so finish the one under way.
+      const landing=frame
+      frame=0
+      settle()
+      if(landing)placeDesk()
+      return
+    }
     lastInput=performance.now()
     let pending=0
     function update(now){
+      // Reading the setting elsewhere can swallow its change event, so look here too.
+      if(reduced.matches)return ambient()
       const gap=now-lastInput
       timer=requestAnimationFrame(update)
       lastInput=now

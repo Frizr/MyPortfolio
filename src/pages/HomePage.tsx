@@ -57,7 +57,7 @@ function Hero() {
         </p>
         <div className="hero__actions">
           <Link className="button button--solid" to="/projects">View the work <ArrowRight size={18} aria-hidden="true" /></Link>
-          <a className="button button--line" href="/Mohammad-Afrizal-Rizky-Setyawan-CV.pdf" target="_blank" rel="noreferrer">
+          <a className="button button--line" href="/after-hours/cv/Afrizal-Rizky-Setyawan-en-ats.pdf" target="_blank" rel="noreferrer">
             Résumé <Download size={18} aria-hidden="true" />
           </a>
         </div>

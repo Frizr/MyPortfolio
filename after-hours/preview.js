@@ -28,23 +28,19 @@ function downloads(){
   if($('reader').open)previewCV()
 }
 function previewCV(){
-  const lang=cvLang
-  $('document').replaceChildren(...[1,2].map(n=>{
-    const zoom=document.createElement('button')
-    zoom.className='sheet'
-    zoom.ariaLabel=text(`Zoom page ${n}`,`Perbesar halaman ${n}`)
-    zoom.setAttribute('aria-pressed','false')
-    zoom.onclick=()=>{
-      const expanded=zoom.getAttribute('aria-pressed')==='true'
-      zoom.setAttribute('aria-pressed',String(!expanded))
-      zoom.ariaLabel=expanded?text(`Zoom page ${n}`,`Perbesar halaman ${n}`):text(`Fit page ${n}`,`Perkecil halaman ${n}`)
-    }
-    const img=new Image()
-    img.src=previews[`./cv/${lang}-${n}.jpg`]
-    img.alt=`CV ${lang.toUpperCase()} · ${n}/2`
-    zoom.append(img)
-    return zoom
-  }))
+  const zoom=document.createElement('button')
+  zoom.className='sheet'
+  const show=expanded=>{
+    zoom.setAttribute('aria-pressed',String(expanded))
+    zoom.ariaLabel=expanded?text('Fit page','Perkecil halaman'):text('Zoom page','Perbesar halaman')
+  }
+  show(false)
+  zoom.onclick=()=>show(zoom.getAttribute('aria-pressed')!=='true')
+  const img=new Image()
+  img.src=previews[`./cv/${cvLang}-1.jpg`]
+  img.alt=`CV ${cvLang.toUpperCase()}`
+  zoom.append(img)
+  $('document').replaceChildren(zoom)
   $('document').scrollTop=0
 }
 $('preview').onclick=()=>{
@@ -225,7 +221,8 @@ function go(to){
     return
   }
   desk.hidden=true
-  if(stage===0 && to!==0)radio.start()
+  // A direct link arrives without a click, and browsers refuse sound before one.
+  if(stage===0 && to!==0 && navigator.userActivation?.hasBeenActive!==false)radio.start()
   stage=to==='monitor'?2:to
   if(stage===0)currentVideo?.pause()
   else if(!currentVideo)nextClip()
@@ -331,6 +328,8 @@ for(let i=0;i<32;i++){
   panes.push(pane)
 }
 const order=panes.map((pane,i)=>[pane,Math.floor(i/4)*4+(i*5+3)%4]).sort((a,b)=>a[1]-b[1]).map(a=>a[0])
+// A #portfolio link still waits for the loader, then flies straight to the monitor.
+const direct=location.hash==='#portfolio'
 let progress=0,loaded=6,booted=false
 addEventListener('loading',e=>{loaded=Math.max(loaded,25+60*e.detail)})
 function advance(){
@@ -343,21 +342,27 @@ function advance(){
   $('lift').style.transform=`translateY(${-1.33*progress}px)`
   if(progress<100||!booted){requestAnimationFrame(advance);return}
   boot.classList.add('done')
+  if(direct){setTimeout(enter,400);return}
   $('start').hidden=false
   $('start').focus({preventScroll:true})
 }
 requestAnimationFrame(advance)
-$('start').onclick=()=>{
+function enter(){
   boot.classList.add('leave')
   setTimeout(()=>{boot.hidden=true},1000)
+  if(direct){
+    select('bio')
+    go('monitor')
+    return
+  }
   radio.start()
   rain.start()
   camera.intro()
   viewer.querySelector('canvas').focus({preventScroll:true})
   hint(text('Click the apartment to enter','Klik apartemen untuk masuk'),6000)
 }
+$('start').onclick=enter
 rain.prepare()
-if(location.hash==='#portfolio')dashboard()
 import('./camera.js').then(async({start})=>{
   camera=start(viewer,go,fallback,radio.sound,reveal,followLine)
   // Fetched while the loader is up: an idle connection can die before the visitor walks in.
@@ -366,14 +371,6 @@ import('./camera.js').then(async({start})=>{
   viewer.dataset.view=names[0]
   labels()
   if(!onAir)skills()
-  if(!desk.hidden){
-    origin=0
-    stage=2
-    viewer.dataset.view='monitor'
-    nextClip()
-    camera.move(2)
-    return
-  }
   desk.classList.remove('standalone')
   await Promise.race([camera.ready,new Promise(done=>setTimeout(done,30000))])
   // Start the video decoder now, not in the middle of walking in.

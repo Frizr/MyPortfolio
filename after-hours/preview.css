@@ -53,7 +53,7 @@ header{border-bottom:1px solid var(--rule)}
 header button,footer button{min-height:max(38px,5.6cqw)}
 nav{align-self:stretch;margin-right:auto}
 nav button{padding:0 1.5cqw;color:var(--dim)}
-nav button[aria-current],nav button[aria-current]:hover{color:#07080b;font-weight:800;background:var(--tone);clip-path:polygon(0 0,100% 0,100% calc(100% - 9px),calc(100% - 9px) 100%,0 100%)}
+nav button[aria-current],#portfolio nav button[aria-current]:hover{color:#07080b;font-weight:800;background:var(--tone);clip-path:polygon(0 0,100% 0,100% calc(100% - 9px),calc(100% - 9px) 100%,0 100%)}
 #portfolio :is(button,a):hover{color:var(--tone)}
 .mark{font:italic 900 1.45em/1 'DM Sans Variable',sans-serif;letter-spacing:-.04em;margin-right:.6cqw}
 .mark span{color:var(--tone)}
@@ -102,6 +102,10 @@ dl{display:grid;grid-template-columns:auto minmax(0,1fr);gap:.55em 1.6em;margin:
 dt{font-weight:750;color:var(--tone)}
 .project a,.reach a{display:inline-flex;align-items:center;min-height:36px;margin-right:1.3em;font-weight:750;color:#f3f7f8;text-decoration:underline;text-decoration-color:var(--tone);text-decoration-thickness:2px;text-underline-offset:5px}
 .project img{float:right;width:15cqw;height:18cqw;object-fit:cover;object-position:top;margin-left:2cqw}
+.project img.phone{width:13cqw;height:auto;border:.4cqw solid #1d2633;border-radius:1.4cqw}
+.project .shots{display:grid;grid-template-columns:1fr 1fr;gap:1.2cqw;margin-top:1.2cqw}
+.project .shots img{float:none;width:100%;height:auto;margin:0}
+.project img.wide{width:27cqw;height:auto;border:.5cqw solid #1d2633;border-bottom-width:1.1cqw;border-radius:.8cqw}
 #contact:not([hidden]){display:grid;grid-template-columns:minmax(0,1fr) 38%;gap:4cqw;padding-top:2.8cqw}
 .reach h2{margin-bottom:.35em}
 #portfolio .reach .mail{min-height:44px;font-size:1.22em;letter-spacing:-.02em}
@@ -189,7 +193,7 @@ footer .icon{color:var(--dim)}
   #portfolio section{padding:0 18px 28px}
   #portfolio #bio{display:block;padding:0 0 28px}
   #bio figure{height:58cqw;clip-path:polygon(0 0,100% 0,100% 82%,0 100%)}
-  #bio img{object-position:50% 30%}
+  #bio img{object-position:50% 42%}
   figcaption{bottom:auto;top:12px}
   #bio figure::after{background:linear-gradient(#0a0e15b3,#0a0e1500 34%)}
   .intro{padding:18px 18px 0}
@@ -199,6 +203,9 @@ footer .icon{color:var(--dim)}
   .entry,#contact:not([hidden]),#player:not([hidden]){grid-template-columns:minmax(0,1fr);gap:12px;padding:18px 0}
   #portfolio :is(#contact,#player,#controls):not([hidden]){padding:18px 18px 28px!important}
   .project img{width:92px;height:132px;margin-left:14px}
+  .project img.phone{width:112px;height:auto;border-width:4px;border-radius:12px}
+  .project .shots{gap:8px;margin-top:12px}
+  .project img.wide{float:none;display:block;width:100%;margin:0 0 14px;border-width:5px 5px 10px;border-radius:8px}
   #preview img{height:120px}
   .scope{min-height:96px}
   #portfolio #radioLine{margin:6px 0}

@@ -243,7 +243,7 @@ function Footer() {
         <div>
           <a href={profile.github} target="_blank" rel="noreferrer">GitHub</a>
           <a href={profile.linkedin} target="_blank" rel="noreferrer">LinkedIn</a>
-          <a href="/Mohammad-Afrizal-Rizky-Setyawan-CV.pdf" target="_blank" rel="noreferrer">Résumé</a>
+          <a href="/after-hours/cv/Afrizal-Rizky-Setyawan-en-ats.pdf" target="_blank" rel="noreferrer">Résumé</a>
         </div>
         <span>Gresik / Surabaya, ID</span>
       </div>

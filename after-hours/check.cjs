@@ -1,5 +1,5 @@
-// Run with Playwright available on NODE_PATH and the preview server running.
-const {chromium}=require('playwright')
+// Run with the preview server on; `npm test` starts it and runs this too.
+const {chromium}=require('playwright-core')
 const assert=require('node:assert/strict')
 const url=process.env.PREVIEW_URL||'http://127.0.0.1:4187/after-hours/'
 
@@ -124,6 +124,9 @@ async function check(browser,width){
   await page.click('#lang')
   assert.match(await page.innerText('#study'),/IPK 3,62/)
   await page.click('nav [data-page=contact]')
+  // The open tab stays readable while the pointer still rests on it.
+  await page.waitForTimeout(300)
+  assert.ok(await page.locator('nav [data-page=contact]').evaluate(el=>el.matches(':hover') && getComputedStyle(el).color!==getComputedStyle(el).backgroundColor))
   await page.click('#preview')
   for(const lang of ['en','id']){
     await page.click(`#reader [data-cv=${lang}]`)
@@ -133,7 +136,7 @@ async function check(browser,width){
     const file=await download
     assert.equal(file.suggestedFilename(),`Afrizal-Rizky-Setyawan-${lang}-ats.pdf`)
     assert.equal(require('node:fs').readFileSync(await file.path()).subarray(0,4).toString(),'%PDF')
-    await page.waitForFunction(lang=>document.querySelectorAll('#document img').length===2 && [...document.querySelectorAll('#document img')].every(img=>img.src.includes('/'+lang+'-') && img.naturalWidth>1000),lang)
+    await page.waitForFunction(lang=>document.querySelectorAll('#document img').length===1 && [...document.querySelectorAll('#document img')].every(img=>img.src.includes('/'+lang+'-') && img.naturalWidth>1000),lang)
     assert.equal(await page.locator('#contact [download]').count(),1)
     await page.locator('.sheet').first().click()
     assert.ok(await page.locator('.sheet').first().evaluate(el=>el.scrollWidth>el.clientWidth))
@@ -256,7 +259,7 @@ async function check(browser,width){
   await page.waitForFunction(()=>document.querySelector('audio').paused && document.querySelector('#lyric').hidden)
   await page.click('nav [data-page=work]')
   await page.waitForSelector('#work:visible')
-  assert.equal(await page.locator('#work .project').count(),4)
+  assert.equal(await page.locator('#work .project').count(),6)
   await page.keyboard.press('Escape')
   await menu('city')
   await view('window')
@@ -277,6 +280,6 @@ async function check(browser,width){
 }
 ;(async()=>{
   const browser=await chromium.launch({channel:'msedge',args:['--enable-unsafe-swiftshader']})
-  try{for(const width of [900,390])await check(browser,width)}
+  try{for(const width of process.env.WIDTH?[+process.env.WIDTH]:[900,390])await check(browser,width)}
   finally{await browser.close()}
 })()
