@@ -100,7 +100,7 @@ const safe=text=>text.replaceAll('&','&amp;')
 const link=(url,text=url)=>`<a href="${url}">${safe(text)}</a>`
 const section=([title],body)=>`<section><h2>${safe(title)}</h2>${body}</section>`
 const sheet=c=>`<main>
-  <header><h1>Afrizal Rizky Setyawan</h1><p><b>${safe(c.role)}</b></p>
+  <header><h1>Mohammad Afrizal Rizky Setyawan</h1><p><b>${safe(c.role)}</b></p>
   <p>${link('mailto:afrizalrizky000@gmail.com','afrizalrizky000@gmail.com')} | ${c.place}</p>
   <p>${link('https://www.linkedin.com/in/afrizal-rizky-setyawan/')}</p>
   <p>${link('https://github.com/Frizr')} | ${link('https://frizalrisk.vercel.app/')}</p></header>
@@ -123,8 +123,8 @@ async function build(){
     fs.mkdirSync(`${__dirname}/cv`,{recursive:true})
     for(const lang of ['en','id']){
       const body=sheet(cv[lang])
-      assert.doesNotMatch(body,/Mohammad|\+62|\b08\d{2}/)
-      await page.setContent(`<!doctype html><html lang="${lang}"><title>Afrizal Rizky Setyawan | Full-Stack Developer</title><style>
+      assert.doesNotMatch(body,/\+62|\b08\d{2}/)
+      await page.setContent(`<!doctype html><html lang="${lang}"><title>Mohammad Afrizal Rizky Setyawan | Full-Stack Developer</title><style>
         @page{size:A4;margin:0}
         *{margin:0;padding:0}
         body{font:9.5pt/1.18 Arial;color:#1f1f1f}
