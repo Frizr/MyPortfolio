@@ -93,7 +93,7 @@ const cv={
     study:['Pendidikan','Telkom University Surabaya | S1 Teknologi Informasi (sedang ditempuh)','September 2023 – Sekarang | IPK: 3,62/4,00',
       'Fokus studi: Pemrograman Web, Basis Data, Rekayasa Perangkat Lunak, PBO, Aplikasi Mobile, IoT.',
       'Proposal tugas akhir: MyJalan, perbandingan YOLO11n, YOLO11s dan RF-DETR Nano untuk deteksi kerusakan jalan.'],
-    languages:['Bahasa','Indonesia: Bahasa ibu | Inggris: Menengah (B1) | EPrT: 477 (berlaku hingga 11 Agustus 2028)'],
+    languages:['Bahasa','Indonesia: Bahasa utama | Inggris: Menengah (B1) | EPrT: 477 (berlaku hingga 11 Agustus 2028)'],
   },
 }
 const safe=text=>text.replaceAll('&','&amp;')
