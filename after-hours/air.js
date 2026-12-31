@@ -12,7 +12,9 @@ const maps=[0,1,2].map(()=>{
   map.wrapS=map.wrapT=map.wrapR=ClampToEdgeWrapping
   return map
 })
-const uniforms={airR:{value:maps[0]},airG:{value:maps[1]},airB:{value:maps[2]}}
+// power: turns the whole map down at once, so the light switch never waits for a new one.
+export const power={value:1}
+const uniforms={airR:{value:maps[0]},airG:{value:maps[1]},airB:{value:maps[2]},airPower:power}
 export function breathe(shader){Object.assign(shader.uniforms,uniforms)}
 MeshStandardMaterial.prototype.onBeforeCompile=breathe
 
@@ -20,6 +22,7 @@ const vec=v=>`vec3(${v.toArray().map(n=>n.toFixed(4)).join(',')})`
 ShaderChunk.lights_pars_begin+=`
 #ifdef STANDARD
   uniform mediump sampler3D airR,airG,airB;
+  uniform float airPower;
 #endif`
 ShaderChunk.lights_fragment_begin+=`
 #ifdef STANDARD
@@ -28,7 +31,7 @@ ShaderChunk.lights_fragment_begin+=`
   vec3 airAt=(cameraPosition+geometryPosition*toView-${vec(low)})/${vec(span)};
   vec3 n=geometryNormal*toView,v=geometryViewDir*toView;
   float alpha=pow2(max(material.roughness,.045)),nv=saturate(dot(n,v));
-  vec4 red=textureLod(airR,airAt,0.),green=textureLod(airG,airAt,0.),blue=textureLod(airB,airAt,0.);
+  vec4 red=textureLod(airR,airAt,0.)*airPower,green=textureLod(airG,airAt,0.)*airPower,blue=textureLod(airB,airAt,0.)*airPower;
   vec3 total=vec3(red.w,green.w,blue.w),beam=vec3(length(red.xyz),length(green.xyz),length(blue.xyz));
   vec3 pull=red.xyz+green.xyz+blue.xyz+n*1e-5,l=normalize(pull),h=normalize(l+v);
   float nl=saturate(dot(n,l));

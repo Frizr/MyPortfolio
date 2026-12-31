@@ -1,16 +1,17 @@
 import {radioPlayer,onAir} from './radio.js'
 import {skyline} from './scope.js'
 import {rainfall} from './rain.js'
+import {chip} from './kuro-run.js'
 
 const $=id=>document.getElementById(id)
 const viewer=$('viewer'),poster=viewer.firstElementChild,desk=$('portfolio')
 const pages=[...desk.querySelectorAll('section')]
 const translations=[...document.querySelectorAll('[data-id]')].map(el=>[el,el.textContent])
-const names=['diorama','room','monitor','window','lounge','workspace']
+const names=['diorama','room','monitor','window','lounge','workspace','arcade']
 const text=(en,id)=>english?en:id
 let english=true,camera,stage=-1,origin=0,lamp=0,subtitles=true,failed=false
 let hintTimer,cvLang='en',shown
-const rain=rainfall()
+const rain=rainfall(),blip=chip(()=>$('audio').muted)
 const clock=new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Jakarta',hour:'2-digit',minute:'2-digit'})
 function localTime(){$('clock').textContent=clock.format(new Date())}
 localTime()
@@ -51,6 +52,7 @@ $('shut').onclick=()=>$('reader').close()
 $('reader').onclick=e=>{if(e.target===$('reader'))$('reader').close()}
 for(const button of document.querySelectorAll('[data-cv]'))button.onclick=()=>{cvLang=button.dataset.cv;downloads()}
 downloads()
+const touch=()=>matchMedia('(pointer:coarse)').matches
 function hint(message,delay=3400){
   clearTimeout(hintTimer)
   $('hint').hidden=!message
@@ -209,9 +211,17 @@ function go(to){
   if(['bio','work','contact'].includes(to))return dashboard(to)
   if(to==='channel')return nextClip()
   if(to==='radio')return dashboard(onAir?'player':'experience')
-  if(to===6 && camera){
+  if(to==='lamp' && camera){
     lamp=camera.light()
     labels()
+    return
+  }
+  // The wall switch: everything out for the city, or everything back on.
+  if(to==='switch' && camera){
+    lamp=camera.light(lamp===2?0:2)
+    blip('switch')
+    labels()
+    hint(lamp===2?text('Lights out. Night City is yours','Lampu mati. Nikmati Night City')+(touch()?'':text(' · L turns them on',' · L untuk menyalakan')):'')
     return
   }
   if(to===2)return dashboard()
@@ -234,10 +244,13 @@ function go(to){
   viewer.querySelector('canvas').focus({preventScroll:true})
   camera.move(stage)
   radio.refresh()
-  hint(stage===1?text('Click the chair to sit · 1–4 change views','Klik kursi untuk duduk · 1–4 ganti sudut'):'')
+  hint(stage===1?touch()?text('Tap the chair, the arcade or the light switch','Ketuk kursi, mesin arcade atau saklar lampu'):text('Click the chair to sit · 1–5 change views · L lights','Klik kursi untuk duduk · 1–5 ganti sudut · L lampu'):
+    stage!==6?'':touch()?text('Tap to start · hold a side to steer · second finger boosts','Ketuk untuk mulai · tahan sisi layar untuk menyetir · jari kedua untuk ngebut'):
+    text('Enter to start · ← → steer · Space boosts','Enter untuk mulai · ← → menyetir · Spasi ngebut'),stage===6?6000:undefined)
 }
 function back(){
-  if(stage>0)go(stage===2?origin:stage>1?1:0)
+  // The cabinet stands on the desk, so leaving it means sitting back at the computer.
+  if(stage>0)go(stage===2?origin:stage===6?5:stage>1?1:0)
 }
 for(const b of document.querySelectorAll('[data-page]'))b.onclick=()=>select(b.dataset.page)
 $('back').onclick=back
@@ -249,7 +262,8 @@ $('city').onclick=()=>go(3)
 $('channel').onclick=()=>nextClip()
 $('lounge').onclick=()=>go(4)
 $('deskView').onclick=()=>go(5)
-$('lamp').onclick=()=>go(6)
+$('lamp').onclick=()=>go('lamp')
+$('arcade').onclick=()=>go(6)
 $('enter').onclick=()=>go(0)
 $('reset').onclick=()=>{camera?.resetRoom();go(1)}
 document.addEventListener('keydown',e=>{
@@ -259,7 +273,8 @@ document.addEventListener('keydown',e=>{
   if(e.target.matches('input,select,audio'))return
   if(e.key.toLowerCase()==='p')dashboard()
   if(e.key.toLowerCase()==='m'&&onAir)dashboard('player')
-  if(e.code==='Space'&&!e.repeat&&!e.target.matches('button,a')){e.preventDefault();radio.toggle()}
+  if(e.key.toLowerCase()==='l'&&stage>0&&stage!==2)go('switch')
+  if(e.code==='Space'&&stage!==6&&!e.repeat&&!e.target.matches('button,a')){e.preventDefault();radio.toggle()}
 })
 const clips=import.meta.glob('./tv-*.mp4',{eager:true,import:'default',query:'?url'})
 const videos=[$('video'),$('nextVideo')]
@@ -303,7 +318,7 @@ function fallback(error){
   $('exit').hidden=true
   camera=null
   viewer.replaceChildren(poster)
-  for(const id of ['city','channel','deskView','lounge','lamp','reset','enter'])$(id).disabled=true
+  for(const id of ['arcade','city','channel','deskView','lounge','lamp','reset','enter'])$(id).disabled=true
   dashboard()
   desk.classList.add('standalone')
 }
@@ -364,7 +379,7 @@ function enter(){
 $('start').onclick=enter
 rain.prepare()
 import('./camera.js').then(async({start})=>{
-  camera=start(viewer,go,fallback,radio.sound,reveal,followLine)
+  camera=start(viewer,go,fallback,radio.sound,reveal,followLine,blip)
   // Fetched while the loader is up: an idle connection can die before the visitor walks in.
   videos.forEach(prepare)
   stage=0

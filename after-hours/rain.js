@@ -7,7 +7,8 @@ const views=[
   [1700,.085,.08,.13],
   [3400,.085,.2,.22],
   [1250,.08,.05,.1],
-  [2000,.085,.1,.16]
+  [2000,.085,.1,.16],
+  [1800,.08,.08,.13]
 ]
 
 // Written once behind the loader, a piece at a time, so START has nothing left to compute.

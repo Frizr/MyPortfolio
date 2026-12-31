@@ -42,6 +42,8 @@ async function check(browser,width){
     }
   })
   await page.waitForFunction(()=>window.eye)
+  // Clicks count only once the opening move has landed, and a busy computer draws that move slowly.
+  await page.waitForFunction(()=>{const at=eye.join();window.rested=at===window.restedAt?rested+1:0;window.restedAt=at;return rested>20})
   async function dragAxes(){
     const x=width/2,y=mobile?422:290
     await page.mouse.move(x,y)

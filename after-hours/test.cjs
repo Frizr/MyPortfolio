@@ -134,6 +134,30 @@ const cases={
     assert.deepEqual(faults,[])
     await close()
   },
+  async 'light switch and arcade'(browser,size){
+    const {page,faults,close}=await open(browser,size,{reducedMotion:'reduce'})
+    const at=(view,why)=>page.waitForSelector(`#viewer[data-view=${view}]`).catch(()=>assert.fail(why))
+    const lamp=()=>page.textContent('#lamp b')
+    await enter(page)
+    await page.keyboard.press('Enter')
+    await at('room','Enter does not open the room')
+    const lit=await lamp()
+    await page.keyboard.press('l')
+    assert.notEqual(await lamp(),lit,'L does not switch the lights off')
+    await page.keyboard.press('l')
+    assert.equal(await lamp(),lit,'L does not switch the lights back on')
+    await page.keyboard.press('5')
+    await at('arcade','5 does not open the arcade')
+    const {width,height}=sizes[size]
+    if(size==='phone')await page.touchscreen.tap(width/2,height/2)
+    else await page.keyboard.press('Enter')
+    // Nobody steers, so the run always ends in the scenery; the score must outlive it.
+    await page.waitForFunction(()=>Number(localStorage.getItem('kuro-run'))>0,null,{timeout:90000}).catch(()=>assert.fail('a finished run leaves no record'))
+    await page.keyboard.press('Escape')
+    await at('workspace','leaving the arcade does not return to the computer')
+    assert.deepEqual(faults,[])
+    await close()
+  },
   async 'random visitor breaks nothing'(browser,size){
     let state=seed+(size==='phone'?1:0)
     const random=n=>{state=(state*1103515245+12345)%2147483648;return Math.floor(state/2147483648*n)}
@@ -142,7 +166,7 @@ const cases={
     await enter(page)
     const actions={
       async key(){
-        const key=['1','2','3','4','f','p','m','Escape',' ','Tab','Enter','+','-','ArrowLeft'][random(14)]
+        const key=['1','2','3','4','5','l','f','p','m','Escape',' ','Tab','Enter','+','-','ArrowLeft'][random(16)]
         trail.push(`key ${key}`)
         await page.keyboard.press(key)
       },

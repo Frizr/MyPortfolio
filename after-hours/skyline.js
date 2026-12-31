@@ -104,14 +104,14 @@ export function cityWindow(scene,tex,halo,width,height,x,y,z){
       void main(){
         bool kuro=id.x>.88 && id.x<.92 && size.y>20.;
         vec3 tone=mix(vec3(.004,.008,.018),vec3(.009,.016,.032),id.y);
-        vec3 accent=kuro?vec3(1.,.02,.012):id.y<.55?vec3(.08,.78,1.):id.y<.8?vec3(1.,.09,.1):vec3(1.,.45,.07);
+        vec3 accent=kuro?vec3(1.,.02,.012):id.y<.42?vec3(.05,.72,1.):id.y<.64?vec3(1.,.05,.42):id.y<.82?vec3(.42,.16,1.):vec3(1.,.45,.07);
         vec3 c;
         if(n.y>.5){
           vec2 cell=fract(p.xz*1.7+id*7.);
           float unit=step(.3,cell.x)*step(.35,cell.y)*step(.6,hash(floor(p.xz*1.7+id*7.)));
           c=tone*(1.2+unit*2.)+smog(p)*.07;
           vec2 rim=.5-abs(local.xz);
-          c+=accent*(kuro?1.6:step(.8,id.x)*.8)*smoothstep(.09,.0,min(rim.x*size.x,rim.y*size.z));
+          c+=accent*(kuro?1.8:step(.42,id.x)*1.15)*smoothstep(.11,.0,min(rim.x*size.x,rim.y*size.z));
         }else{
           float across=abs(n.x)>.5?p.z:p.x;
           float along=abs(n.x)>.5?local.z*size.z:local.x*size.x;
@@ -125,7 +125,7 @@ export function cityWindow(scene,tex,halo,width,height,x,y,z){
           float pick=hash(cell.yx+id*3.);
           vec3 lamp=pick<.4?vec3(.34,.83,1.):pick<.72?vec3(1.,.62,.3):vec3(.1,.5,.95);
           if(kuro)lamp=vec3(1.,.3,.2);
-          c=tone+mix(lamp*.035*level*2.,lamp*lit*shape*level*.95,detail);
+          c=tone+mix(lamp*.035*level*2.,lamp*lit*shape*level*1.15,detail);
           // Recessed spine, corner piers and maintenance decks break up the slab.
           float edge=.5*span-abs(along),part=along/span+.5;
           c*=mix(.35,1.,smoothstep(.17,.19,part))*mix(.25,1.,smoothstep(.05,.1,edge));
@@ -140,7 +140,14 @@ export function cityWindow(scene,tex,halo,width,height,x,y,z){
           }else{
             // A trio of vertical tubes near the top of selected towers.
             float tubes=0.;for(int i=0;i<3;i++)tubes+=smoothstep(.035,.012,abs(part*span-.12-float(i)*.13));
-            c+=accent*tubes*step(.55,id.x)*step(crown,4.5)*step(.15,crown)*1.25;
+            c+=accent*tubes*step(.55,id.x)*step(crown,4.5)*step(.15,crown)*1.5;
+            // Tubes trace the edges of about half the towers; a few wear a full crown band.
+            c+=accent*step(.42,id.x)*smoothstep(.075,.03,edge)*step(crown,2.+id.y*9.)*1.35;
+            c+=accent*step(.42,id.x)*smoothstep(.09,.04,crown)*1.5;
+            float belt=abs(crown-1.1-id.y);
+            c+=accent.gbr*step(.72,id.x)*(smoothstep(.05,.02,belt)*1.3+smoothstep(.45,.0,belt)*.1);
+            // Light from those tubes runs down the wet facade.
+            c+=accent*step(.42,id.x)*exp(-crown*.5)*.05;
             if(id.x>.095 && id.x<.105)c+=vec3(1.,.42,.06)*smoothstep(.07,.03,abs(fract(along/.55)-.5)*.55)*step(crown,6.)*step(.3,crown)*1.5;
           }
           c+=mix(vec3(.5,.05,.04),vec3(.02,.3,.36),smoothstep(3.,15.,abs(p.x+3.)))*exp(-(p.y+20.)*.24)*.7;
@@ -182,18 +189,28 @@ export function cityWindow(scene,tex,halo,width,height,x,y,z){
     const map=tex(Math.round(512*Math.min(1,w/h)),Math.round(512*Math.min(1,h/w)),draw)
     const frame=part(plates,new T.BoxGeometry(w+.16,h+.16,.22),0x05070c)
     const face=put(new T.Mesh(new T.PlaneGeometry(w,h),inside(new T.MeshBasicMaterial({map,color:new T.Color().setScalar(power)}))))
+    face.userData.redraw=draw
     const bleed=part(bleeds,new T.PlaneGeometry(w*2.6+1,h*2.2+1),new T.Color(color).multiplyScalar(.16))
     for(const [o,depth] of [[frame,-.13],[face,0],[bleed,.05]]){
       o.rotation.y=turn;o.position.set(cx+Math.sin(turn)*depth,cy,cz+Math.cos(turn)*depth)
     }
+    return face
   }
   const label=(back,front,font,text,lx,ly)=>(c,w,h)=>{c.fillStyle=back;c.fillRect(0,0,w,h);c.fillStyle=front;c.font=font;c.fillText(text,lx,ly,w-2*lx)}
   // KURO signs its tower twice: the crown faces the room, the podium faces the diorama above.
-  for(const [w,cy,cz] of [[3.1,4.25,-17.95],[4.3,-4.2,-17.3]])sign(w,w/2,-3.05,cy,cz,'#ff1f3d',(c,w,h)=>{
+  // Under the name runs the best score from the cabinet on the desk.
+  let best=0
+  const crown=[[3.1,4.25,-17.95],[4.3,-4.2,-17.3]].map(([w,cy,cz])=>sign(w,w/2,-3.05,cy,cz,'#ff1f3d',(c,w,h)=>{
     c.fillStyle='#12050a';c.fillRect(0,0,w,h);c.fillStyle='#ff2b45'
-    for(let i=0;i<3;i++){c.beginPath();c.moveTo(168+i*62,96);c.lineTo(212+i*62,20);c.lineTo(252+i*62,20);c.lineTo(208+i*62,96);c.fill()}
-    c.fillStyle='#fff1ee';c.font='900 112px Arial';c.fillText('KURO',98,220)
-  })
+    const lift=best?26:0
+    for(let i=0;i<3;i++){c.beginPath();c.moveTo(168+i*62,96-lift);c.lineTo(208+i*62,20-lift*.5);c.lineTo(248+i*62,20-lift*.5);c.lineTo(208+i*62,96-lift);c.fill()}
+    c.fillStyle='#fff1ee';c.font='900 112px Arial';c.fillText('KURO',98,220-lift*1.7)
+    if(best){c.fillStyle='#ffd23a';c.font='bold 54px monospace';c.fillText('HI '+String(best).padStart(6,'0'),98,236,316)}
+  }))
+  function boast(score){
+    best=score
+    for(const {material:{map},userData:{redraw}} of crown){redraw(map.image.getContext('2d'),map.image.width,map.image.height);map.needsUpdate=true}
+  }
   sign(1.05,4.4,-7.7,.6,-11.7,'#ff1c5a',(c,w,h)=>{
     c.fillStyle='#e01450';c.fillRect(0,0,w,h);c.fillStyle='#fff0d0';c.font='900 100px sans-serif'
     ;[...'夜光電力'].forEach((g,i)=>c.fillText(g,(w-100)/2,112+i*118))
@@ -208,6 +225,44 @@ export function cityWindow(scene,tex,halo,width,height,x,y,z){
   sign(3.4,1.7,10.5,-3.4,-14.6,'#ffc414',label('#171103','#ffd22e','italic 900 120px Arial','NITE ICE',20,170),0,1.3)
   sign(4.2,2.2,-15,.6,-22.9,'#2fd8ff',label('#061a26','#6fe6ff','900 110px Arial','ORBITAL',26,170),0,1.3)
 
+  // LED walls: coarse pixels up close, a moving picture from the room.
+  const led=(w,h,cx,cy,cz,kind,color)=>{
+    part(plates,new T.BoxGeometry(w+.2,h+.2,.25),0x04050a).position.set(cx,cy,cz-.15)
+    part(bleeds,new T.PlaneGeometry(w*2.5+1,h*1.9+1),new T.Color(color).multiplyScalar(.2)).position.set(cx,cy,cz+.05)
+    put(new T.Mesh(new T.PlaneGeometry(w,h),inside(new T.ShaderMaterial({uniforms:{seconds:clock,size:{value:new T.Vector3(w,h,kind)}},
+      vertexShader:'varying vec2 v;void main(){v=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
+      fragmentShader:`varying vec2 v;uniform float seconds;uniform vec3 size;${common}
+        void main(){
+          vec2 grid=size.xy*26.,q=(floor(v*grid)+.5)/grid,f=fract(v*grid)-.5;
+          vec2 p=(q-.5)*size.xy/min(size.x,size.y)*2.;
+          float t=seconds;vec3 c;
+          if(size.z<.5){
+            // KURO's eye: looks around, blinks, never closes for long.
+            vec2 look=vec2(sin(floor(t*.45)*2.4),cos(floor(t*.45)*3.1)*.5)*.26;
+            float blink=smoothstep(.0,.07,abs(fract(t*.19)-.5)),lid=(1.-p.x*p.x*.78)*.86*blink;
+            float open=smoothstep(.03,-.03,abs(p.y)-max(lid,0.)),r=length(p-look),a=atan(p.y-look.y,p.x-look.x);
+            c=mix(vec3(.2,.0,.05),vec3(.55,.02,.12),q.y);
+            vec3 iris=mix(vec3(1.,.72,.1),vec3(1.,.08,.1),smoothstep(.16,.5,r))*(.65+.35*sin(a*22.+sin(r*30.)*2.));
+            c=mix(c,vec3(1.,.8,.76)*.9,open);
+            c=mix(c,iris*1.3,open*smoothstep(.52,.49,r));
+            c=mix(c,vec3(.02,.0,.01),open*smoothstep(.2,.17,r));
+            c+=open*smoothstep(.09,.05,length(p-look-vec2(.13,.16)));
+            c+=vec3(1.,.1,.16)*smoothstep(.06,.02,abs(abs(p.y)-max(lid,0.)))*step(abs(p.x),1.13)*.9;
+          }else{
+            // Night tram advert: bars of colour sliding past a sun.
+            float sun=length(p-vec2(0.,.35+.05*sin(t*.4)));
+            c=mix(vec3(.02,.05,.2),vec3(.35,.02,.36),q.y);
+            c=mix(c,mix(vec3(1.,.2,.45),vec3(1.,.8,.2),smoothstep(-.3,.9,p.y)),smoothstep(.62,.58,sun)*step(.22,fract(p.y*5.-t*.25)+step(.35,p.y)));
+            float lane=floor(q.y*14.),run=fract(q.x*.7+t*(.12+.2*hash(vec2(lane,3.)))*(mod(lane,2.)*2.-1.)+hash(vec2(lane,7.)));
+            c=mix(c,hash(vec2(lane,9.))<.5?vec3(.1,.9,1.):vec3(1.,.15,.5),step(q.y,.4)*step(run,.35)*(.35+.65*run/.35));
+          }
+          float near=1.-smoothstep(.35,.9,max(fwidth(v.x)*grid.x,fwidth(v.y)*grid.y));
+          c*=mix(.82,smoothstep(.5,.28,max(abs(f.x),abs(f.y)))*1.35,near);
+          gl_FragColor=vec4(c*1.25,1.);${finish}
+        }`})))).position.set(cx,cy,cz)
+  }
+  led(2.05,2.7,-9.65,1.35,-11.75,0,'#ff2348')
+  led(3.3,1.9,10.5,-.35,-14.62,1,'#8b3dff')
   const bulbs=tex(1024,64,c=>{c.fillStyle='#05070d';c.fillRect(0,0,1024,64);c.fillStyle='#ff1c30';c.fillRect(0,4,1024,9);c.fillStyle='#ffc79a';for(let i=0;i<46;i++)c.fillRect(8+i*22,31,12,11)})
   for(const [cy,w,d] of [[1.7,6.7,5.1],[-1,6.7,5.1],[-2.7,9,5.7],[-7.5,9,5.7],[-12,9,5.7]]){
     const deck=part(plates,new T.BoxGeometry(w,.42,d),0x04060b);deck.position.set(-3,cy,-20)
@@ -317,5 +372,5 @@ export function cityWindow(scene,tex,halo,width,height,x,y,z){
     holo.forEach((o,i)=>o.rotation.set(t*.3+i,t*.42*(i%2?-1:1)+i*.8,0))
   }
   animate(0)
-  return {glass,animate}
+  return {glass,animate,boast}
 }

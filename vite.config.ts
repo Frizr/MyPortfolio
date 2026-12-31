@@ -9,7 +9,7 @@ const early: Plugin = {
     handler(html, { bundle }) {
       const links = Object.values(bundle ?? {}).flatMap((file) => {
         if (file.type === 'chunk') return file.name === 'camera' ? [`<link rel="modulepreload" crossorigin href="/${file.fileName}">`] : []
-        const as = /(concrete|fabric)[^/]*\.webp$/.test(file.fileName) ? 'image' : /\.glb$/.test(file.fileName) ? 'fetch' : ''
+        const as = /(concrete|fabric|sofa)[^/]*\.webp$/.test(file.fileName) ? 'image' : /\.glb$/.test(file.fileName) ? 'fetch' : ''
         return as ? [`<link rel="preload" as="${as}" crossorigin href="/${file.fileName}">`] : []
       })
       // Link previews in chat apps and social feeds only accept a full address.

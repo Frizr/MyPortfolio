@@ -4,7 +4,3 @@ dist/
 .edge-headless/
 *.log
 *.tsbuildinfo
-
-# Third-party music and lyrics: local only.
-after-hours/*.mp3
-after-hours/lyrics.json

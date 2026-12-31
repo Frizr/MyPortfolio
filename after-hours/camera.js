@@ -1,8 +1,9 @@
 import {AdditiveBlending, CustomBlending, ConstantAlphaFactor, OneMinusConstantAlphaFactor, OneFactor, PerspectiveCamera, Vector2, Vector3, Matrix4, Raycaster, MathUtils, Sprite, CanvasTexture, SRGBColorSpace, BoxGeometry, Mesh, MeshStandardMaterial} from 'three'
-import {scene,renderer,monitors,glass,animateRoom,cycleLamp,television,radio,broadcast,highlight,showClip,toggleFridge,interior,chair,paint,blank,solid,moving} from './room.js'
+import {scene,renderer,monitors,glass,animateRoom,cycleLamp,setLamp,television,radio,broadcast,highlight,showClip,toggleFridge,interior,chair,paint,blank,solid,moving,show,snapshot,arcade,wire} from './room.js'
+import {face,facing,SCREEN} from './arcade.js'
 import {pack,PICK_LAYER} from './pack.js'
 
-export function start(viewer, go, fallback, sound, reveal, followLine) {
+export function start(viewer, go, fallback, sound, reveal, followLine, blip) {
   const canvas = renderer.domElement
   const cam = new PerspectiveCamera(27,1,.025,150)
   const ray = new Raycaster()
@@ -15,7 +16,8 @@ export function start(viewer, go, fallback, sound, reveal, followLine) {
     seat,
     {yaw:0, tilt:0, zoom:1},
     {yaw:1.04,tilt:.32,zoom:1},
-    seat
+    seat,
+    {yaw:0,tilt:0,zoom:1}
   ]
   const views=defaults.map(v=>({...v,x:0,y:0}))
   // frame: a move is under way and trip draws its next step.
@@ -29,6 +31,7 @@ export function start(viewer, go, fallback, sound, reveal, followLine) {
     part.position.set(x,y,z)
     scene.add(part)
     ;(z>2.3?front:shell).push(part)
+    return part
   }
   trim(0,3.08,0,6.2,.12,5.2)
   trim(3.05,1.5,0,.1,3.1,5.2)
@@ -41,8 +44,8 @@ export function start(viewer, go, fallback, sound, reveal, followLine) {
     trim(0,2.985,-2.2+i*.8,6,.09,.06,0x141723)
     trim(2.96,1.5,-2.2+i*.8,.08,3,.065,0x141723)
   }
-  trim(0,2.928,-2.2,5.7,.02,.03,0,0x60dfff)
-  trim(2.92,1.5,-2.17,.02,2.85,.03,0,0x60dfff)
+  wire(trim(0,2.928,-2.2,5.7,.02,.03,0,0x60dfff))
+  wire(trim(2.92,1.5,-2.17,.02,2.85,.03,0,0x60dfff))
   for(const part of shell.filter(o=>o.position.z>2.3))front.push(...shell.splice(shell.indexOf(part),1))
   const screen=document.createElement('canvas')
   screen.width=1400;screen.height=700
@@ -179,9 +182,39 @@ export function start(viewer, go, fallback, sound, reveal, followLine) {
       const eye = i===4?new Vector3(.32+x,1.39+y,1.39):new Vector3(x,1.55+y,2.05)
       return {eye,target:eye.clone().addScaledVector(direction,-4),fov:Math.min(85,64/Math.min(1,cam.aspect))/zoom}
     }
+    if(i===6){
+      // Leaning over the cabinet: marquee, tube and wheel fill the view at any shape of window.
+      const target=face.clone().add(new Vector3(0,.03,0)),reach=.72
+      const half=Math.max(SCREEN[1]*.5+.108,(SCREEN[0]*.5+.03)/cam.aspect)
+      return {eye:target.clone().addScaledVector(facing,reach).add(new Vector3(0,.2,0)),target,fov:2*Math.atan(half/reach)*180/Math.PI}
+    }
     const eye=new Vector3(-.56+x,1.68+y,-1.05)
     return {eye,target:eye.clone().sub(direction),fov:Math.min(92,73/Math.min(1,cam.aspect))/zoom}
   }
+  // The cabinet: keys and pointers steer while the visitor stands at it. Elsewhere it plays itself,
+  // unless it is too far to see or motion is unwelcome.
+  const held=new Set(),grip=new Map()
+  let ticked=0
+  function playCabinet(){
+    const now=performance.now()/1000,dt=Math.min(.05,now-ticked),at=level===6
+    ticked=now
+    if(!level && !frame)return
+    let steer=(held.has('right')?1:0)-(held.has('left')?1:0)
+    for(const p of grip.values())steer=clamp((p-innerWidth/2)/(Math.min(innerWidth,520)*.3),-1,1)
+    arcade.animate(dt,now,{steer,push:held.has('push')||grip.size>1},at && arcade.game.mode!=='attract',reduced.matches)
+  }
+  arcade.listen(blip)
+  const wheelKeys={ArrowLeft:'left',a:'left',A:'left',ArrowRight:'right',d:'right',D:'right',ArrowUp:'push',w:'push',W:'push',' ':'push'}
+  addEventListener('keydown',e=>{
+    if(level!==6 || frame || e.altKey || e.ctrlKey || e.metaKey || e.target.matches('button,a,input'))return
+    const move=wheelKeys[e.key]
+    if(!move && e.key!=='Enter')return
+    e.preventDefault()
+    if(move)held.add(move)
+    if(!e.repeat && (e.key===' ' || e.key==='Enter'))arcade.game.press()
+  })
+  addEventListener('keyup',e=>held.delete(wheelKeys[e.key]))
+  addEventListener('blur',()=>{held.clear();grip.clear()})
   let current,compiled=false
   function render(){
     // Drawing before the shaders are linked would freeze the page, loader included, for seconds.
@@ -192,7 +225,8 @@ export function start(viewer, go, fallback, sound, reveal, followLine) {
     const bins=sound(distance,local.x/Math.max(.1,distance))
     const signal=bins?Math.min(1,(bins[1]+bins[2]+bins[3])/620):0
     animateRoom(t,reduced.matches?0:signal)
-    renderer.render(scene,cam)
+    playCabinet()
+    show(cam)
   }
   function draw({eye,target,fov,offset=0}) {
     current={eye,target,fov,offset}
@@ -286,7 +320,7 @@ export function start(viewer, go, fallback, sound, reveal, followLine) {
       const moved=spring(dt)
       if(frame)trip(dt)
       else if(moved)draw(pose(level))
-      else if(now-last>=(level===2?30:13))render()
+      else if(now-last>=(level===2?30:level===6?8:13))render()
       else return
       last=now
     }
@@ -299,7 +333,7 @@ export function start(viewer, go, fallback, sound, reveal, followLine) {
     const gl=renderer.getContext(),pixel=new Uint8Array(4)
     const cost=()=>{
       const start=performance.now()
-      renderer.render(scene,cam)
+      show(cam)
       gl.readPixels(0,0,1,1,gl.RGBA,gl.UNSIGNED_BYTE,pixel)
       return performance.now()-start
     }
@@ -337,6 +371,8 @@ export function start(viewer, go, fallback, sound, reveal, followLine) {
     if (!active) return
     brake()
     pointers.clear()
+    held.clear();grip.clear()
+    if(level===6 && to!==6)arcade.game.leave()
     hoverX=hoverY=0
     hoverEvent=null
     glass.material.uniforms.finger.value.set(-1,-1)
@@ -348,7 +384,7 @@ export function start(viewer, go, fallback, sound, reveal, followLine) {
     Object.assign(views[to],goals[to])
     highlight('')
     const from=current
-    const monitorTrip=level===2 || to===2
+    const monitorTrip=level===2 || to===2,atCabinet=level===6 || to===6
     if(level===2)left=performance.now()
     level=to
     let end=pose(to)
@@ -417,14 +453,14 @@ export function start(viewer, go, fallback, sound, reveal, followLine) {
         const roomFov=Math.min(85,64/Math.min(1,cam.aspect))
         draw({eye,target,fov:MathUtils.lerp(MathUtils.lerp(outer.fov,roomFov,approach),inner.fov,focus),offset:(inner.offset||0)*focus})
       }else{
-        eye.y+=Math.sin(k*Math.PI)*(Math.max(from.eye.x,end.eye.x)>1.6?.55:.14)
+        eye.y+=Math.sin(k*Math.PI)*(atCabinet?.05:Math.max(from.eye.x,end.eye.x)>1.6?.55:.14)
         target.set(0,0,-1).applyQuaternion(initial.clone().slerp(final.quaternion,k)).add(eye)
         draw({eye,target,fov:MathUtils.lerp(from.fov,end.fov,k),offset:MathUtils.lerp(from.offset,end.offset||0,k)})
       }
     }
   }
   function adjust(dx,dy,scale=1) {
-    if (level===2) return
+    if (level===2 || level===6) return
     const v=goals[level]
     // Inside, tie the turn to the lens so the view travels a fixed share of the drag at any zoom.
     const small=canvas.clientWidth<700
@@ -440,7 +476,7 @@ export function start(viewer, go, fallback, sound, reveal, followLine) {
     if(reduced.matches || pointers.size)settle()
   }
   function pan(dx,dy){
-    if(level===2||level===5)return
+    if(level===2||level===5||level===6)return
     const v=goals[level]
     const factor=(level===0?4:1.25)/canvas.clientHeight/v.zoom
     const limit=[2.3,1.32,.28,.42,.71,.24][level]
@@ -471,8 +507,19 @@ export function start(viewer, go, fallback, sound, reveal, followLine) {
     pointers.set(e.pointerId,{x:e.clientX,y:e.clientY,moved:false,pan:button===2})
     if(pointers.size>1) pointers.forEach(p=>p.moved=true)
   }
-  canvas.onpointerdown=e=>beginPointer(e,e.button)
+  canvas.onpointerdown=e=>{
+    if(level===6 && !frame && e.button===0){
+      canvas.setPointerCapture(e.pointerId)
+      // The first press starts the game; only the next one takes the wheel.
+      if(arcade.game.mode==='play')grip.set(e.pointerId,e.clientX)
+      else arcade.game.press()
+      return
+    }
+    beginPointer(e,e.button)
+  }
   canvas.onpointermove=e=>{
+    if(grip.has(e.pointerId)){grip.set(e.pointerId,e.clientX);return}
+    if(level===6)return
     const p=pointers.get(e.pointerId)
     if(!p) {
       if(!frame && e.pointerType==='mouse'){
@@ -504,6 +551,7 @@ export function start(viewer, go, fallback, sound, reveal, followLine) {
   }
   let tap=false
   canvas.onpointerup=e=>{
+    grip.delete(e.pointerId)
     const p=pointers.get(e.pointerId)
     pointers.delete(e.pointerId)
     tap=!!p && !p.pan && !p.moved && !frame
@@ -516,7 +564,9 @@ export function start(viewer, go, fallback, sound, reveal, followLine) {
     const intersection=hit(e)
     const obj=intersection?.object
     if(!level){if(obj)go(obj.userData.page||1);return}
-    if(obj?.userData.action==='lamp')go(6)
+    if(obj?.userData.action==='lamp')go('lamp')
+    else if(obj?.userData.action==='switch')go('switch')
+    else if(obj?.userData.action==='arcade')go(6)
     else if(obj?.userData.action==='radio')go('radio')
     else if(obj?.userData.action==='tv')go('channel')
     else if(obj?.userData.action==='fridge'){toggleFridge(reduced.matches);render()}
@@ -527,7 +577,7 @@ export function start(viewer, go, fallback, sound, reveal, followLine) {
     else if(obj===glass && level!==3)go(3)
     else if(level===2 || level===3)go(1)
   }
-  canvas.onlostpointercapture=e=>pointers.delete(e.pointerId)
+  canvas.onlostpointercapture=e=>{pointers.delete(e.pointerId);grip.delete(e.pointerId)}
   // Keep sideways drags continuous when a turn starts over the lyric text.
   let gesture
   lyrics.onpointerdown=e=>{
@@ -564,11 +614,12 @@ export function start(viewer, go, fallback, sound, reveal, followLine) {
   canvas.oncontextmenu=e=>e.preventDefault()
   canvas.onwheel=e=>{e.preventDefault();adjust(0,0,Math.exp(-clamp(e.deltaY,-180,180)*.00055))}
   canvas.onkeydown=e=>{
+    if(level===6 && (e.key==='Enter' || Object.hasOwn(wheelKeys,e.key)))return
     const keys={ArrowLeft:[-34,0],ArrowRight:[34,0],ArrowUp:[0,-34],ArrowDown:[0,34],'+':[0,0,1.1],'-':[0,0,.9]}
     if(Object.hasOwn(keys,e.key)){e.preventDefault();(e.shiftKey && e.key.startsWith('Arrow')?pan:adjust)(...keys[e.key])}
     if(e.key.toLowerCase()==='r')reset()
     if(e.key==='Enter' && !frame)go(level===5?2:level>=2?1:level+1)
-    if(level && level!==2 && /^[1-4]$/.test(e.key))go([1,4,5,3][Number(e.key)-1])
+    if(level && level!==2 && /^[1-5]$/.test(e.key))go([1,4,5,3,6][Number(e.key)-1])
     if(level && e.key.toLowerCase()==='f'){toggleFridge(reduced.matches);render()}
   }
   canvas.addEventListener('webglcontextlost',()=>{
@@ -622,6 +673,7 @@ export function start(viewer, go, fallback, sound, reveal, followLine) {
       await new Promise(done=>setTimeout(done,8))
     }
     renderer.shadowMap.needsUpdate=true
+    if(active)snapshot()
   }
   const ready=prime().catch(console.error).then(()=>{
     compiled=true
@@ -649,8 +701,8 @@ export function start(viewer, go, fallback, sound, reveal, followLine) {
     broadcast(track,playing,lines,cue,reduced.matches || !!frame || level!==2 && level!==5,head)
     if(active && reduced.matches)render()
   }
-  function light(){
-    const mode=cycleLamp()
+  function light(mode){
+    mode=mode===undefined?cycleLamp():setLamp(mode)
     render()
     return mode
   }
