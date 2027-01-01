@@ -17,7 +17,23 @@ function localTime(){$('clock').textContent=clock.format(new Date())}
 localTime()
 setInterval(localTime,15000)
 const cv=import.meta.glob('./cv/*-ats.pdf',{eager:true,import:'default',query:'?url'})
-const previews=import.meta.glob('./cv/*.jpg',{eager:true,import:'default',query:'?url'})
+const previews=import.meta.glob('./cv/*.webp',{eager:true,import:'default',query:'?url'})
+// Each CV page is fetched once and the same picture is shown again on every visit.
+const sheets={}
+function sheet(lang){
+  if(sheets[lang])return sheets[lang]
+  const img=sheets[lang]=new Image()
+  img.alt=`CV ${lang.toUpperCase()}`
+  img.addEventListener('error',()=>{delete sheets[lang]})
+  img.src=previews[`./cv/${lang}-1.webp`]
+  return img
+}
+// Pictures come in once the room is ready, before the songs: a visitor should not wait on a click.
+function warm(){
+  for(const img of document.querySelectorAll('#work img'))img.loading='eager'
+  sheet('en')
+  sheet('id')
+}
 function downloads(){
   const file=`Afrizal-Rizky-Setyawan-${cvLang}-ats.pdf`
   for(const link of [$('ats'),$('save')]){
@@ -25,7 +41,7 @@ function downloads(){
     link.download=file
   }
   for(const button of document.querySelectorAll('[data-cv]'))button.setAttribute('aria-pressed',String(button.dataset.cv===cvLang))
-  $('cover').src=previews[`./cv/${cvLang}-1.jpg`]
+  $('cover').src=previews[`./cv/${cvLang}-1.webp`]
   if($('reader').open)previewCV()
 }
 function previewCV(){
@@ -37,9 +53,19 @@ function previewCV(){
   }
   show(false)
   zoom.onclick=()=>show(zoom.getAttribute('aria-pressed')!=='true')
-  const img=new Image()
-  img.src=previews[`./cv/${cvLang}-1.jpg`]
-  img.alt=`CV ${cvLang.toUpperCase()}`
+  const img=sheet(cvLang)
+  if(!img.complete){
+    zoom.ariaBusy='true'
+    zoom.dataset.wait=text('Loading CV…','Memuat CV…')
+    img.addEventListener('load',()=>{zoom.ariaBusy=null},{once:true})
+    img.addEventListener('error',()=>{
+      if(!zoom.isConnected)return
+      const note=document.createElement('p')
+      note.role='alert'
+      note.textContent=text('The preview did not load. Download the PDF, or choose the language again.','Pratinjau gagal dimuat. Unduh PDF-nya, atau pilih bahasanya lagi.')
+      zoom.replaceWith(note)
+    },{once:true})
+  }
   zoom.append(img)
   $('document').replaceChildren(zoom)
   $('document').scrollTop=0
@@ -197,6 +223,7 @@ function reveal(){
 }
 function dashboard(id='bio'){
   $('boot').hidden=true
+  warm()
   select(id)
   if(!desk.hidden)return
   if(stage!==2)origin=Math.max(0,stage)
@@ -388,6 +415,7 @@ import('./camera.js').then(async({start})=>{
   if(!onAir)skills()
   desk.classList.remove('standalone')
   await Promise.race([camera.ready,new Promise(done=>setTimeout(done,30000))])
+  warm()
   // Start the video decoder now, not in the middle of walking in.
   nextClip()
   currentVideo.addEventListener('playing',()=>{if(stage===0)currentVideo.pause()},{once:true})

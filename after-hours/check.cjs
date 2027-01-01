@@ -261,7 +261,7 @@ async function check(browser,width){
   await page.waitForFunction(()=>document.querySelector('audio').paused && document.querySelector('#lyric').hidden)
   await page.click('nav [data-page=work]')
   await page.waitForSelector('#work:visible')
-  assert.equal(await page.locator('#work .project').count(),6)
+  assert.equal(await page.locator('#work .project').count(),9)
   await page.keyboard.press('Escape')
   await menu('city')
   await view('window')

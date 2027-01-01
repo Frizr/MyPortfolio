@@ -114,6 +114,37 @@ const cases={
     assert.deepEqual(faults,[])
     await close()
   },
+  async 'pictures are ready before they are opened'(browser,size){
+    const {page,faults,close}=await open(browser,size,direct)
+    await portfolio(page)
+    // Still on the first tab: the project pictures must not wait for a click.
+    await page.waitForFunction(()=>[...document.querySelectorAll('#work img')].every(i=>i.complete&&i.naturalWidth),null,{timeout:15000})
+      .catch(()=>assert.fail('project pictures only load once the tab is open'))
+    await page.waitForLoadState('networkidle',{timeout:5000}).catch(()=>{})
+    const late=[]
+    page.on('request',r=>{if(/\/cv\/.*\.(webp|jpg)|\/(en|id)-1/.test(r.url()))late.push(r.url())})
+    await page.click('nav [data-page=contact]')
+    await page.click('#preview')
+    for(const language of ['id','en','id']){
+      await page.click(`#reader [data-cv=${language}]`)
+      const seen=await page.evaluate(()=>{const i=document.querySelector('#document img');return i.complete&&i.naturalWidth>1000&&i.src})
+      assert.match(String(seen),new RegExp(`/${language}-`),`the ${language} CV is blank right after choosing it`)
+    }
+    assert.deepEqual(late,[],'CV pages are fetched again')
+    assert.deepEqual(faults,[])
+    await close()
+  },
+  async 'CV page says so when it cannot load'(browser,size){
+    const {page,close}=await open(browser,size,{...direct,before:page=>page.route(/\/id-1\./,r=>r.request().resourceType()==='image'?r.abort():r.continue())})
+    await portfolio(page)
+    await page.click('nav [data-page=contact]')
+    await page.click('#preview')
+    await page.click('#reader [data-cv=id]')
+    await page.waitForSelector('#document [role=alert]')
+    await page.click('#reader [data-cv=en]')
+    await page.waitForFunction(()=>document.querySelector('#document img')?.naturalWidth)
+    await close()
+  },
   async 'CV preview and download work'(browser,size){
     const {page,faults,close}=await open(browser,size,{...direct,acceptDownloads:true})
     await portfolio(page)

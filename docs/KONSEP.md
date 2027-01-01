@@ -36,3 +36,8 @@ Mesin arcade di sisi kanan meja kerja, berisi permainan kecil **KURO RUN**: meny
 - Acuan aturan: Night Driver (Atari, 1976), jalan malam yang hanya terlihat dari patok di tepinya.
 - Acuan penempatan: [kamar low poly dengan CRT yang bisa dimasuki](https://discourse.threejs.org/t/a-low-poly-room-where-you-fly-into-the-crt/92694) dan [infinite arcade](https://kody-w.github.io/learnwithkody/examples/infinite-arcade/).
 - Tidak ada papan skor online: perlu layanan dan akun, belum diizinkan.
+
+## Keputusan 2027-01-01: project baru
+
+- Tebas, Palmlight (Six Signs) dan DOWN masuk daftar project atas permintaan pemilik. Ini membatalkan catatan lama yang mengeluarkan DOWN. Repo DOWN masih private, jadi kartunya tanpa tautan GitHub.
+- Gambar project dan kedua halaman CV dimuat begitu ruangan siap, bukan saat diklik. Gambar DOWN berasal dari README-nya.
